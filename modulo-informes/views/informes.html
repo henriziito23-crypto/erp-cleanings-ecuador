@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>KPIs e Informes Mensuales Gerenciales - Cleanings ERP</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f1f5f9; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .header-erp { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #fff; border-radius: 14px; padding: 16px 22px; box-shadow: 0 6px 18px rgba(15,23,42,.18); }
+    .nav-pills .nav-link { color: #334155; font-weight: 700; border-radius: 10px; }
+    .nav-pills .nav-link.active { background-color: #0284c7; color: #fff; }
+    .sub-pills .nav-link { font-size: .84rem; padding: 7px 14px; border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+    .sub-pills .nav-link.active { background-color: #0f172a; border-color: #0f172a; color: #fff; }
+    .kpi-card { background: #fff; border-radius: 12px; padding: 14px 16px; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px rgba(15,23,42,.04); height: 100%; }
+    .kpi-title { font-size: .72rem; font-weight: 800; text-transform: uppercase; color: #64748b; letter-spacing: .4px; }
+    .kpi-val { font-size: 1.65rem; font-weight: 900; color: #0f172a; line-height: 1.2; }
+    .kpi-sub { font-size: .74rem; color: #475569; font-weight: 600; }
+    .panel-blanco { background: #fff; border-radius: 14px; padding: 18px; border: 1px solid #e2e8f0; box-shadow: 0 3px 12px rgba(15,23,42,.05); }
+    .table-erp thead th { background-color: #0f172a; color: #fff; font-size: .72rem; text-transform: uppercase; vertical-align: middle; text-align: center; white-space: nowrap; }
+    .table-erp tbody td { font-size: .78rem; vertical-align: middle; }
+    .badge-si, .badge-no { display: inline-block; width: 18px; height: 18px; line-height: 18px; border-radius: 50%; font-weight: 900; font-size: .72rem; }
+    .badge-si { background: #dcfce7; color: #166534; }
+    .badge-no { background: #fee2e2; color: #991b1b; }
+    .dia-pill { width: 38px; padding: 5px 2px; border-radius: 8px; text-align: center; font-size: .72rem; font-weight: 800; border: 1px solid transparent; }
+    .dia-ok { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .dia-sin-sup { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+    .dia-sin-limp { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+    .dia-futuro { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; }
+    .foto-thumb-card { position: relative; border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px; background: #f8fafc; text-align: center; }
+    .foto-thumb-card img { width: 100%; height: 105px; object-fit: cover; border-radius: 6px; }
+  </style>
+</head>
+<body class="p-2 p-md-3">
+  <div class="container-fluid" style="max-width: 1480px;">
+
+    <!-- CABECERA PRINCIPAL -->
+    <div class="header-erp d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div>
+        <h5 class="fw-bold m-0">📊 KPIS E INFORMES MENSUALES GERENCIALES</h5>
+        <div class="small" style="opacity: .85;">
+          Consolidación Multi-Contrato, Exportación CL-OP-0030, Luminometría ATP e Informes Ejecutivos — Cleanings ERP
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-light text-dark px-3 py-2 fw-bold" id="lblUsuarioInformes">👤 CONTROL</span>
+        <button type="button" class="btn btn-sm btn-outline-light fw-bold px-3" id="btnVolverHub">← Menú Principal ERP</button>
+      </div>
+    </div>
+
+    <!-- PESTAÑAS PRINCIPALES -->
+    <div class="panel-blanco p-2 mb-3">
+      <ul class="nav nav-pills gap-2 flex-wrap" role="tablist">
+        <li class="nav-item">
+          <button class="nav-link active px-3 py-2" data-bs-toggle="tab" data-bs-target="#tabOperaciones" type="button">
+            ⚙️ 1. Operaciones
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="tab-content">
+      <div class="tab-pane fade show active" id="tabOperaciones">
+
+        <!-- BARRA GLOBAL DE FILTROS + EXPORTACIÓN MASIVA -->
+        <div class="panel-blanco mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-4">
+              <label class="form-label small fw-bold text-primary m-0">🏢 Contrato / Cliente *</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="infSelContrato">
+                <option value="">Cargando contratos...</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small fw-bold text-primary m-0">📅 Mes de Análisis *</label>
+              <input type="month" class="form-control form-control-sm fw-bold border-primary" id="infSelMes">
+            </div>
+            <div class="col-6 col-md-2">
+              <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" id="btnCargarInforme">🔄 Actualizar Datos</button>
+            </div>
+            <div class="col-12 col-md-4 d-flex gap-2">
+              <button type="button" class="btn btn-dark btn-sm w-50 fw-bold shadow-sm" id="btnExportarPDFMasivo">🖨️ PDF Todo el Mes</button>
+              <button type="button" class="btn btn-success btn-sm w-50 fw-bold shadow-sm" id="btnExportarExcelMasivo">📥 Excel Todo el Mes</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUBPESTAÑAS 1.1 a 1.4 -->
+        <ul class="nav nav-pills sub-pills gap-2 mb-3 flex-wrap" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active fw-bold" data-bs-toggle="tab" data-bs-target="#subTabResumenYRegistros" type="button">📈 1.1 KPIs Gerenciales y Vista por Áreas</button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subTabRadarPrecaucion" type="button">⚠️ 1.2 Radar de Precaución y Supervisión QR</button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subTabControlHisopados" type="button">🧪 1.3 Control de Hisopados ATP</button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subTabInformesEmitir" type="button">📄 1.4 Informes a Emitir</button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <!-- ================================================= -->
+          <!-- 1.1 KPIS GERENCIALES Y VISTA POR ÁREAS            -->
+          <!-- ================================================= -->
+          <div class="tab-pane fade show active" id="subTabResumenYRegistros">
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-primary">
+                  <div class="kpi-title">Total Limpiezas del Mes</div>
+                  <div class="kpi-val text-primary" id="kpiTotalLimp">0</div>
+                  <div class="kpi-sub" id="kpiDesgloseTipo">0 Concurrentes | 0 Terminales</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-success">
+                  <div class="kpi-title">Limpiezas Terminales (DT)</div>
+                  <div class="kpi-val text-success" id="kpiTerminalesTotal">0</div>
+                  <div class="kpi-sub" id="kpiAreasConDT">0 de 0 áreas con DT</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-info">
+                  <div class="kpi-title">% Registros Auditados</div>
+                  <div class="kpi-val text-info" id="kpiAuditados">0%</div>
+                  <div class="kpi-sub" id="kpiFirmasDetalle">0 firmados | 0 pendientes</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-warning">
+                  <div class="kpi-title">Cobertura de Áreas</div>
+                  <div class="kpi-val text-dark" id="kpiCobertura">0%</div>
+                  <div class="kpi-sub" id="kpiCoberturaDetalle">0 de 0 áreas con registro</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">📊 LIMPIEZAS EJECUTADAS POR ÁREA (TOP 12)</div>
+                  <div style="height: 260px;"><canvas id="chartLimpiezasArea"></canvas></div>
+                </div>
+              </div>
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">👷 PRODUCTIVIDAD POR AUXILIAR (REGISTROS EN EL MES)</div>
+                  <div style="height: 260px;"><canvas id="chartAuxiliares"></canvas></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                  <div class="fw-bold text-dark">📋 VISTA DETALLADA POR ÁREA (SOLO CONSULTA EN PANTALLA)</div>
+                  <small class="text-muted">Los botones superiores de PDF y Excel siempre exportan TODAS las áreas del mes ordenadas.</small>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                  <select class="form-select form-select-sm fw-bold" id="infFiltroPiso" style="width: 170px;"><option value="">Todos los pisos...</option></select>
+                  <select class="form-select form-select-sm fw-bold" id="infFiltroArea" style="width: 240px;"><option value="">Seleccione un área...</option></select>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead id="theadVistaArea"></thead>
+                  <tbody id="tbodyVistaArea">
+                    <tr><td class="text-center text-muted py-4">Seleccione un Contrato, Mes y Área para visualizar su sábana de registros.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================= -->
+          <!-- 1.2 RADAR DE PRECAUCIÓN Y SUPERVISIÓN QR          -->
+          <!-- ================================================= -->
+          <div class="tab-pane fade" id="subTabRadarPrecaucion">
+            <div class="panel-blanco mb-3">
+              <div class="row g-2 align-items-center">
+                <div class="col-12 col-md-5">
+                  <div class="fw-bold text-dark small">👮 FILTRAR AUDITORÍAS / ESCANEOS POR SUPERVISOR:</div>
+                  <small class="text-muted">Mide cuántas veces revisó/firmó cada área y detecta huecos de limpieza, DT o supervisión.</small>
+                </div>
+                <div class="col-12 col-md-4">
+                  <select class="form-select form-select-sm fw-bold border-dark" id="radarSelSupervisor">
+                    <option value="TODOS">TODOS LOS SUPERVISORES / CONTROL</option>
+                  </select>
+                </div>
+                <div class="col-12 col-md-3 text-md-end d-flex flex-wrap justify-content-md-end gap-1">
+                  <span class="badge bg-danger px-2 py-1" id="badgeAreasSinLimp">0 sin limpieza</span>
+                  <span class="badge bg-secondary px-2 py-1" id="badgeAreasSinDT">0 sin DT</span>
+                  <span class="badge bg-warning text-dark px-2 py-1" id="badgeAreasSinSup">0 sin sup.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-blanco mb-3">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div class="fw-bold small text-dark">📅 MAPA DIARIO DE PRECAUCIÓN DEL MES (LIMPIEZA vs. SUPERVISIÓN)</div>
+                <div class="d-flex gap-2 small fw-bold">
+                  <span class="badge bg-success">🟢 Limpieza + Supervisión</span>
+                  <span class="badge bg-warning text-dark">🟠 Solo Limpieza (Sin Supervisión)</span>
+                  <span class="badge bg-danger">🔴 Día Sin Limpieza</span>
+                </div>
+              </div>
+              <div id="gridDiasPrecaucion" class="d-flex flex-wrap gap-1"></div>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">👮 ESCANEOS / FIRMAS DE SUPERVISIÓN POR ÁREA</div>
+                  <div style="height: 290px;"><canvas id="chartSupervisionArea"></canvas></div>
+                </div>
+              </div>
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">🧼 ÁREAS CON LIMPIEZAS TERMINALES (DT REALIZADAS vs. SIN DT)</div>
+                  <div style="height: 290px;"><canvas id="chartTerminalesArea"></canvas></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-blanco">
+              <div class="fw-bold small text-dark mb-2">⚠️ SEMÁFORO DE ÁREAS DEL CONTRATO (LIMPIEZAS, DT Y SUPERVISIÓN)</div>
+              <div class="table-responsive" style="max-height: 340px;">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>PISO</th><th>ÁREA</th><th>LIMPIEZAS</th><th>TERMINALES (DT)</th><th>FIRMAS SUP.</th><th>ÚLTIMA LIMPIEZA</th><th>ESTADO PRECAUCIÓN</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyRadarAreas"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================= -->
+          <!-- 1.3 CONTROL DE HISOPADOS ATP (LUMINOMETRÍA)       -->
+          <!-- ================================================= -->
+          <div class="tab-pane fade" id="subTabControlHisopados">
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-info">
+                  <div class="kpi-title">Hisopados Realizados</div>
+                  <div class="kpi-val text-info" id="kpiAtpTotal">0</div>
+                  <div class="kpi-sub">Control ATP (CL-OP-0031)</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-success">
+                  <div class="kpi-title">Conformidad ATP</div>
+                  <div class="kpi-val text-success" id="kpiAtpPctOk">0%</div>
+                  <div class="kpi-sub" id="kpiAtpCantOk">0 superficies seguras</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-danger">
+                  <div class="kpi-title">Tasa de Desviación</div>
+                  <div class="kpi-val text-danger" id="kpiAtpPctRech">0%</div>
+                  <div class="kpi-sub" id="kpiAtpCantRech">0 re-limpiezas requeridas</div>
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="kpi-card border-start border-4 border-primary">
+                  <div class="kpi-title">Promedio RLU Medido</div>
+                  <div class="kpi-val text-primary" id="kpiAtpPromRlu">0 RLU</div>
+                  <div class="kpi-sub">Límite: ≤15 Crít. / ≤45 Gral.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">🧪 LECTURA RLU POR PUNTO CRÍTICO MUESTREADO (TOP 12)</div>
+                  <div style="height: 270px;"><canvas id="chartAtpPuntos"></canvas></div>
+                </div>
+              </div>
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold small text-dark mb-2">📊 APROBADOS vs. RECHAZADOS POR ÁREA</div>
+                  <div style="height: 270px;"><canvas id="chartAtpAreas"></canvas></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                  <div class="fw-bold text-dark">🔬 REGISTRO MENSUAL DE LUMINOMETRÍA ATP (CL-OP-0031)</div>
+                  <small class="text-muted">Datos en vivo desde el módulo de Luminometría para el contrato y mes seleccionados.</small>
+                </div>
+                <div class="d-flex gap-2">
+                  <select class="form-select form-select-sm fw-bold" id="filtroEstadoAtp" style="width: 170px;">
+                    <option value="TODOS">Todos los estados</option>
+                    <option value="APROBADO">Solo Aprobados</option>
+                    <option value="RECHAZADO">Solo Rechazados</option>
+                  </select>
+                  <button type="button" class="btn btn-success btn-sm fw-bold" id="btnExportarExcelAtp">📥 Excel ATP</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>FECHA / HORA</th><th>PISO</th><th>ÁREA</th><th>PUNTO MUESTREADO</th><th>RLU</th><th>LÍMITE</th><th>ESTADO</th><th>AUDITOR</th><th>RESP. CLIENTE</th><th>ACCIÓN / OBS.</th><th>FOTO</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyHisopadosAtp">
+                    <tr><td colspan="11" class="text-center text-muted py-4">Sin registros de hisopados ATP en este mes.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ================================================= -->
+          <!-- 1.4 INFORMES A EMITIR (EJECUTIVO CL-OP-0045)      -->
+          <!-- ================================================= -->
+          <div class="tab-pane fade" id="subTabInformesEmitir">
+            <div class="row g-3">
+              <!-- COLUMNA IZQUIERDA: CONFIGURACIÓN DE BLOQUES -->
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="fw-bold text-dark mb-1">⚙️ 1. SELECCIONE LOS INDICADORES A INCLUIR EN EL INFORME</div>
+                  <small class="text-muted d-block mb-3">Formato ejecutivo oficial <strong>CL-OP-0045 (A4 Vertical)</strong>.</small>
+
+                  <div class="list-group mb-3">
+                    <label class="list-group-item d-flex gap-2 align-items-center">
+                      <input class="form-check-input flex-shrink-0" type="checkbox" id="chkInfLimpiezas" checked>
+                      <span><strong>🧹 Limpiezas Ejecutadas (CL-OP-0030)</strong><br><small class="text-muted">Total concurrentes, terminales, cobertura de áreas y auditorías firmadas.</small></span>
+                    </label>
+                    <label class="list-group-item d-flex gap-2 align-items-center">
+                      <input class="form-check-input flex-shrink-0" type="checkbox" id="chkInfTerminales" checked>
+                      <span><strong>🧼 Control de Limpiezas Terminales (DT)</strong><br><small class="text-muted">Meta vs. real de desinfecciones terminales y resumen de áreas atendidas.</small></span>
+                    </label>
+                    <label class="list-group-item d-flex gap-2 align-items-center">
+                      <input class="form-check-input flex-shrink-0" type="checkbox" id="chkInfHisopados" checked>
+                      <span><strong>🧪 Control Microbiológico ATP (CL-OP-0031 + Fotos)</strong><br><small class="text-muted">Metodología RLU, tabla de trazabilidad, conformidad ATP y evidencia fotográfica de hisopados.</small></span>
+                    </label>
+                    <label class="list-group-item d-flex gap-2 align-items-center bg-light">
+                      <input class="form-check-input flex-shrink-0" type="checkbox" id="chkInfAsistencia">
+                      <span><strong>🕒 Registro de Asistencia y Nómina</strong> <span class="badge bg-secondary ms-1">Anclaje futuro</span><br><small class="text-muted">Sección preparada para enlazar cumplimiento de turnos y marcaciones GPS.</small></span>
+                    </label>
+                    <label class="list-group-item d-flex gap-2 align-items-center bg-light">
+                      <input class="form-check-input flex-shrink-0" type="checkbox" id="chkInfRutaSup">
+                      <span><strong>👷 Registro de Ruta de Supervisor</strong> <span class="badge bg-secondary ms-1">Anclaje futuro</span><br><small class="text-muted">Sección preparada para enlazar cronograma de visitas y rondas de supervisión.</small></span>
+                    </label>
+                  </div>
+
+                  <div class="mb-3">
+                    <label class="form-label small fw-bold text-dark m-0 mb-1">📝 Observaciones / Plan de Acción Adicional (Opcional):</label>
+                    <textarea class="form-control form-control-sm" id="txtObsGerencialInforme" rows="3" placeholder="Ej: Se reforzó desinfección terminal en Endoscopía y áreas críticas..."></textarea>
+                  </div>
+
+                  <button type="button" class="btn btn-dark w-100 fw-bold py-2 shadow-sm" id="btnEmitirInformeGerencial">
+                    🖨️ Generar y Emitir Informe Gerencial (PDF A4 Vertical)
+                  </button>
+                </div>
+              </div>
+
+              <!-- COLUMNA DERECHA: FOTOS LOCALES (HASTA 8, SIN SATURAR BD) -->
+              <div class="col-12 col-lg-6">
+                <div class="panel-blanco h-100">
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="fw-bold text-dark">📷 2. EVIDENCIA FOTOGRÁFICA LOCAL (MÁX. 8 FOTOS)</div>
+                    <span class="badge bg-primary" id="badgeConteoFotosLocales">0 / 8 fotos</span>
+                  </div>
+                  <small class="text-muted d-block mb-3">
+                    Selecciona imágenes directo desde tu computador o galería del teléfono. <strong>No se suben a Supabase</strong> (se procesan en memoria local para imprimir el PDF).
+                  </small>
+
+                  <div class="d-flex gap-2 mb-3">
+                    <input type="file" class="form-control form-control-sm fw-bold" id="inputFotosLocales" accept="image/*" multiple>
+                    <button type="button" class="btn btn-outline-danger btn-sm fw-bold" id="btnLimpiarFotosLocales">Limpiar</button>
+                  </div>
+
+                  <div id="gridFotosLocalesPreview" class="row g-2">
+                    <div class="col-12 text-center text-muted small py-5 border rounded bg-light">
+                      Aún no has seleccionado fotografías locales. Puedes cargar hasta 8 fotos aquí.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISOR DE FOTO ATP -->
+  <div class="modal fade" id="modalFotoAtpInf" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow">
+        <div class="modal-header bg-dark text-white py-2">
+          <h6 class="modal-title fw-bold" id="modAtpTitulo">Evidencia Fotográfica ATP</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body text-center bg-light">
+          <img id="modAtpImg" src="" alt="Foto ATP" class="img-fluid rounded border shadow-sm" style="max-height: 400px;">
+          <div class="small text-muted fw-bold mt-2" id="modAtpSub"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script type="module" src="../js/informes.ctrl.js"></script>
+</body>
+</html>

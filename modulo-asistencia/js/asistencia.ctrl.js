@@ -24,8 +24,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (lblUsu) lblUsu.innerText = `${sesionActual.nombre} (${sesionActual.cargoEtiqueta || rolActual})`;
   }
 
- const ahora = new Date();
-  const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, '0') + "-" + String(ahora.getDate()).padStart(2, '0');
+  const ahora = new Date();
+  const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
   const elMes = document.getElementById("selMesGlobal");
   if (elMes) elMes.value = hoyISO.slice(0, 7);
 
@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.location.href = "../../index.html";
   });
 
-  // Filtros Globales: Contrato, Mes y Auxiliar
+  // Filtros Globales: Contrato, Empresa, Mes y Auxiliar
   document.getElementById("selContratoGlobal")?.addEventListener("change", () => {
     const cId = document.getElementById("selContratoGlobal").value;
     const selUsu = document.getElementById("usuContratoAsignado");
@@ -47,6 +47,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     recargarTodoElModulo();
   });
+
+  document.getElementById("selEmpresaGlobal")?.addEventListener("change", async () => {
+    await cargarUsuariosDelFiltro();
+    await recargarVistasFiltradasPorPersona();
+  });
+
   document.getElementById("selMesGlobal")?.addEventListener("change", recargarTodoElModulo);
   document.getElementById("selPersonaGlobal")?.addEventListener("change", recargarVistasFiltradasPorPersona);
 
@@ -54,10 +60,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("formCrearUsuario")?.addEventListener("submit", guardarUsuarioERP);
   document.getElementById("btnCancelarEdicionUsuario")?.addEventListener("click", limpiarFormularioUsuario);
 
-  // Pestaña 2: Calendario Interactivo (Clic en celda + Precarga mes anterior)
+  // Pestaña 2: Calendario Interactivo (Clic en celda + Precarga mes anterior + Feriado de Emergencia)
   document.getElementById("formModalCeldaTurno")?.addEventListener("submit", guardarTurnoDesdeModalCelda);
   document.getElementById("btnBorrarTurnoDia")?.addEventListener("click", borrarTurnoDelDiaModal);
   document.getElementById("btnPrecargarMesAnterior")?.addEventListener("click", precargarTurnosDelMesAnterior);
+  document.getElementById("btnDeclararFeriadoEmergencia")?.addEventListener("click", declararFeriadoEmergencia);
 
   // Pestaña 4: Bonos Mensuales / Ajustes y Aprobación del Día 19
   document.getElementById("hadTipo")?.addEventListener("change", e => {
@@ -72,16 +79,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("srvFiltroServicio")?.addEventListener("change", cargarMarcacionesDeServicios);
 
   await inicializarDatosBase();
-  // Encender radar en tiempo real
   iniciarSuscripcionEnVivo();
 });
 
 function mostrarMensaje(texto) {
   const box = document.getElementById("msgFeedbackAsistencia");
+  if (!box) return;
   box.innerText = texto;
   box.style.display = "block";
   setTimeout(() => (box.style.display = "none"), 4500);
 }
+
+window.abrirFotoEnModalAsistencia = function (urlFoto, titulo = "Evidencia Fotográfica", subtitulo = "") {
+  if (!urlFoto) return;
+  document.getElementById("modalFotoAsisTitulo").innerText = titulo;
+  document.getElementById("imgModalFotoAsis").src = urlFoto;
+  document.getElementById("modalFotoAsisSubtitulo").innerText = subtitulo;
+  document.getElementById("linkFotoAsisOriginal").href = urlFoto;
+  new window.bootstrap.Modal(document.getElementById("modalVisorFotoAsistencia")).show();
+};
 
 function calcularHorasEntre(horaInicio, horaFin) {
   if (!horaInicio || !horaFin) return 0;
@@ -118,18 +134,18 @@ async function inicializarDatosBase() {
 
   const selGlobal = document.getElementById("selContratoGlobal");
   const selUsuContrato = document.getElementById("usuContratoAsignado");
-  const selUsuSecundario = document.getElementById("usuContratoSecundario"); // 🔴 NUEVO
+  const selUsuSecundario = document.getElementById("usuContratoSecundario");
 
   selGlobal.innerHTML = "";
   selUsuContrato.innerHTML = "";
-  if (selUsuSecundario) selUsuSecundario.innerHTML = '<option value="">-- Ninguno --</option>'; // 🔴 NUEVO
+  if (selUsuSecundario) selUsuSecundario.innerHTML = '<option value="">-- Ninguno --</option>';
 
   listaContratos.forEach(c => {
     mapaContratosPorId[c.id] = c;
     const texto = `${c.nombre_cliente} [${c.codigo_contrato}]`;
     selGlobal.appendChild(new Option(texto, c.id));
     selUsuContrato.appendChild(new Option(texto, c.id));
-    if (selUsuSecundario) selUsuSecundario.appendChild(new Option(texto, c.id)); // 🔴 NUEVO
+    if (selUsuSecundario) selUsuSecundario.appendChild(new Option(texto, c.id));
   });
   selGlobal.appendChild(new Option("TODOS LOS CONTRATOS (CONSOLIDADO)", "TODOS"));
 
@@ -165,10 +181,11 @@ function obtenerOpcionesTurnosContrato(contratoId) {
   if (c.turno_2_horario) opciones.push({ codigo: "T2", rango: c.turno_2_horario, label: `T2 (${c.turno_2_horario})` });
   if (c.turno_3_horario) opciones.push({ codigo: "T3", rango: c.turno_3_horario, label: `T3 (${c.turno_3_horario})` });
   if (c.turno_4_horario) opciones.push({ codigo: "T4", rango: c.turno_4_horario, label: `T4 (${c.turno_4_horario})` });
+  if (c.turno_5_horario) opciones.push({ codigo: "T5", rango: c.turno_5_horario, label: `T5 (${c.turno_5_horario})` });
+  if (c.turno_6_horario) opciones.push({ codigo: "T6", rango: c.turno_6_horario, label: `T6 (${c.turno_6_horario})` });
   if (c.tiene_turno_especial) {
     opciones.push({ codigo: "BH", rango: "00:00 - 00:00", label: `TURNO ESPECIAL (Banco de Horas 160h)` });
   }
-  // 🔴 NUEVO: Opción de Feriado (Base 8h = $22.00 máx)
   const horarioBaseFeriado = c.turno_1_horario || "07:00 - 15:30";
   opciones.push({ codigo: "FERIADO", rango: horarioBaseFeriado, label: `🎉 FERIADO (${horarioBaseFeriado} — Máx $22 / 8h)` });
   opciones.push({ codigo: "LIBRE", rango: "00:00 - 00:00", label: `LIBRE / DESCANSO` });
@@ -184,18 +201,18 @@ function actualizarTurnosDelContratoActivo() {
   document.getElementById("lblSubtituloTurnosContrato").innerText =
     `Turnos configurados en ${c.nombre_cliente}: ` + ops.map(o => o.label).join(" | ");
 
-  // Actualizar link directo de cámara Timestamp con el contrato activo
   const linkCam = document.getElementById("linkAbrirCamaraTimestamp");
   if (linkCam) {
-    linkCam.href = `./timbrado-qr.html?contrato=${encodeURIComponent(c.codigo_contrato)}`;
+    linkCam.href = `${window.location.origin}/asistencia-qr.html?contrato=${encodeURIComponent(c.codigo_contrato)}`;
   }
 }
 
 // =====================================================================
-// PESTAÑA 1: CREACIÓN DE USUARIOS (CONECTADO A RPC SEGURO)
+// PESTAÑA 1: CREACIÓN DE USUARIOS (CONECTADO A RPC SEGURO + EMPRESA)
 // =====================================================================
 async function cargarUsuariosDelFiltro() {
   const filtroContratoId = document.getElementById("selContratoGlobal").value;
+  const empGlobal = document.getElementById("selEmpresaGlobal")?.value || "TODAS";
   const personaPrev = document.getElementById("selPersonaGlobal").value;
 
   const { data, error } = await supabase.rpc("listar_usuarios_asistencia", {
@@ -207,7 +224,12 @@ async function cargarUsuariosDelFiltro() {
     return;
   }
 
-  listaUsuarios = data || [];
+  let usuarios = data || [];
+  if (empGlobal !== "TODAS") {
+    usuarios = usuarios.filter(u => (u.empresa_nomina || "CLEANINGSEC_CORP") === empGlobal);
+  }
+  listaUsuarios = usuarios;
+
   document.getElementById("badgeTotalUsuarios").innerText = `${listaUsuarios.length} trabajadores`;
 
   const selPersonaGlobal = document.getElementById("selPersonaGlobal");
@@ -228,13 +250,14 @@ async function cargarUsuariosDelFiltro() {
   tbody.innerHTML = "";
 
   if (listaUsuarios.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-3">Sin trabajadores registrados en este contrato.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-3">Sin trabajadores registrados para este filtro.</td></tr>';
     return;
   }
 
   listaUsuarios.forEach((u, idx) => {
     const cInfo = mapaContratosPorId[u.contrato_base_id];
     const nombreContrato = cInfo ? `${cInfo.nombre_cliente} (${cInfo.codigo_contrato})` : "SIN CONTRATO";
+    const empLabel = (u.empresa_nomina === "ECCLEANINGS_EC") ? "ECCLEANINGS SAS" : "CLEANINGSEC CORP SAS";
     const badgeRol = u.rol === "CONTROL" ? "bg-danger" : (u.rol === "SUPERVISOR" ? "bg-dark" : "bg-secondary");
 
     const tr = document.createElement("tr");
@@ -242,7 +265,7 @@ async function cargarUsuariosDelFiltro() {
       <td class="text-center fw-bold text-muted">${idx + 1}</td>
       <td class="text-center">${u.cedula || "-"}</td>
       <td class="text-center fw-bold text-muted">••••</td>
-      <td class="fw-bold text-dark">${u.nombre_completo}</td>
+      <td><div class="fw-bold text-dark">${u.nombre_completo}</div><small class="text-muted">${empLabel}</small></td>
       <td class="fw-semibold text-primary">${nombreContrato}</td>
       <td>${u.cargo_etiqueta || "-"}</td>
       <td class="text-center"><span class="badge ${badgeRol}">${u.rol}</span></td>
@@ -270,6 +293,9 @@ function prepararEdicionUsuario(u) {
   if (document.getElementById("usuContratoSecundario")) {
     document.getElementById("usuContratoSecundario").value = u.contrato_secundario_id || "";
   }
+  if (document.getElementById("usuEmpresaNomina")) {
+    document.getElementById("usuEmpresaNomina").value = u.empresa_nomina || "CLEANINGSEC_CORP";
+  }
   document.getElementById("usuRol").value = homologarRol(u.rol);
   document.getElementById("usuEtiqueta").value = u.cargo_etiqueta || "";
   document.getElementById("usuTelefono").value = u.telefono || "";
@@ -294,6 +320,9 @@ function limpiarFormularioUsuario() {
   if (document.getElementById("usuContratoSecundario")) {
     document.getElementById("usuContratoSecundario").value = "";
   }
+  if (document.getElementById("usuEmpresaNomina")) {
+    document.getElementById("usuEmpresaNomina").value = "CLEANINGSEC_CORP";
+  }
   document.getElementById("lblTituloFormUsuario").innerText = "➕ REGISTRAR NUEVO USUARIO Y ASIGNAR A CONTRATO";
   document.getElementById("btnGuardarUsuario").innerText = "💾 Guardar Usuario y Vincular al Contrato";
   document.getElementById("btnCancelarEdicionUsuario").style.display = "none";
@@ -305,6 +334,7 @@ async function guardarUsuarioERP(e) {
   const contratoElegido = document.getElementById("usuContratoAsignado").value;
   const nombreCompleto = document.getElementById("usuNombre").value.trim().toUpperCase();
   const rolElegido = document.getElementById("usuRol").value;
+  const empresaNomina = document.getElementById("usuEmpresaNomina")?.value || "CLEANINGSEC_CORP";
 
   const { data: userId, error } = await supabase.rpc("guardar_usuario_erp", {
     p_id: editId,
@@ -316,7 +346,8 @@ async function guardarUsuarioERP(e) {
     p_rol: rolElegido,
     p_cargo_etiqueta: document.getElementById("usuEtiqueta").value.trim().toUpperCase(),
     p_telefono: document.getElementById("usuTelefono").value.trim(),
-    p_sueldo_base: parseFloat(document.getElementById("usuSueldo").value) || 460.00
+    p_sueldo_base: parseFloat(document.getElementById("usuSueldo").value) || 460.00,
+    p_empresa_nomina: empresaNomina
   });
 
   if (error) {
@@ -345,9 +376,29 @@ async function desactivarUsuario(u) {
   }
   await recargarTodoElModulo();
 }
+
 // =====================================================================
-// PESTAÑA 2: CALENDARIO MENSUAL INTERACTIVO (CLIC EN CELDA -> DÍA O SEMANA)
+// PESTAÑA 2: CALENDARIO MENSUAL INTERACTIVO + FERIADO DE EMERGENCIA
 // =====================================================================
+async function declararFeriadoEmergencia() {
+  const ahora = new Date();
+  const hoyDefault = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
+  const fechaFeriado = prompt("Ingrese la fecha del Feriado / Emergencia (AAAA-MM-DD):", hoyDefault);
+  if (!fechaFeriado) return;
+  const motivo = prompt("Motivo o nombre del feriado:", "FERIADO DE EMERGENCIA") || "FERIADO";
+
+  const { error } = await supabase
+    .from("feriados_calendario")
+    .upsert([{ fecha: fechaFeriado.trim(), descripcion: motivo.trim().toUpperCase(), es_emergencia: true }], { onConflict: "fecha" });
+
+  if (error) {
+    alert("Error al registrar feriado: " + error.message);
+    return;
+  }
+  mostrarMensaje(`🎉 Feriado (${fechaFeriado}) registrado en el calendario oficial.`);
+  await renderizarCalendarioMensual();
+}
+
 async function renderizarCalendarioMensual() {
   const mesGlobal = document.getElementById("selMesGlobal").value;
   const filtroContratoId = document.getElementById("selContratoGlobal").value;
@@ -423,7 +474,7 @@ async function renderizarCalendarioMensual() {
         if (t.codigo_turno === "BH") {
           etiqueta = `B. HORAS<br><small>Meta 160h</small>`;
         } else if (t.codigo_turno === "FERIADO" || t.estado_calendario === "FERIADO") {
-          claseColor = "cal-cubriendo"; // Resalta la celda en el cronograma
+          claseColor = "cal-cubriendo";
           etiqueta = `🎉 FERIADO<br><small>${t.hora_entrada.slice(0, 5)}-${t.hora_salida.slice(0, 5)}</small>`;
         } else if (t.estado_calendario === "EN_SERVICIO") {
           claseColor = "cal-servicio";
@@ -482,15 +533,12 @@ async function guardarTurnoDesdeModalCelda(e) {
   const fechaISO = document.getElementById("modCalFechaISO").value;
   const valorTurno = document.getElementById("modCalSelectTurno").value;
   const alcance = document.querySelector("input[name='modCalAlcance']:checked").value;
-
-  // 🔴 NUEVO: Capturamos el check de la hora de almuerzo
   const descuentaAlmuerzo = document.getElementById("chkDescuentaAlmuerzo").checked;
 
   const [codigoTurno, rangoTexto] = valorTurno.split("|");
   const { entrada, salida, horas } = extraerRangoHorarioTexto(rangoTexto);
   const estadoCal = codigoTurno === "LIBRE" ? "DESCANSO" : (codigoTurno === "FERIADO" ? "FERIADO" : "NORMAL");
 
-  // 🔴 NUEVA REGLA: Si descuenta almuerzo y el turno tiene horas, restamos 1 hora
   let horasBaseRemuneradas = horas;
   if (descuentaAlmuerzo && horasBaseRemuneradas > 0 && codigoTurno !== "LIBRE" && codigoTurno !== "BH") {
     horasBaseRemuneradas = Math.max(0, horasBaseRemuneradas - 1);
@@ -511,8 +559,7 @@ async function guardarTurnoDesdeModalCelda(e) {
       estado_calendario: estadoCal
     });
   } else if (alcance === "SEMANA_LUN_VIE") {
-    // Calcular el Lunes de esa misma semana y cargar de Lunes a Viernes (5 días)
-    const diaSemana = fSeleccionada.getDay(); // 0 Dom, 1 Lun ...
+    const diaSemana = fSeleccionada.getDay();
     const diffLunes = diaSemana === 0 ? -6 : 1 - diaSemana;
     const lunes = new Date(fSeleccionada);
     lunes.setDate(fSeleccionada.getDate() + diffLunes);
@@ -618,30 +665,11 @@ async function precargarTurnosDelMesAnterior() {
 // =====================================================================
 // PESTAÑA 3: RECEPCIÓN DE ASISTENCIA POR QR CON CÁMARA TIMESTAMP
 // =====================================================================
-function mostrarQRAsistenciaContrato() {
-  const cId = document.getElementById("selContratoGlobal").value;
-  const c = mapaContratosPorId[cId] || listaContratos[0];
-  if (!c) return;
-
-  const box = document.getElementById("cajaQRAsistenciaContrato");
-  if (box.style.display === "block") {
-    box.style.display = "none";
-    return;
-  }
-
-  const urlTimbrado = window.location.origin + window.location.pathname.replace("asistencia.html", "timbrado-qr.html") + `?contrato=${encodeURIComponent(c.codigo_contrato)}`;
-  const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=10&data=${encodeURIComponent(urlTimbrado)}`;
-
-  document.getElementById("lblTituloQRContratoAsistencia").innerText = `QR DE ASISTENCIA CÁMARA TIMESTAMP — ${c.nombre_cliente} [${c.codigo_contrato}]`;
-  document.getElementById("imgQRContratoAsistencia").src = qrImg;
-  document.getElementById("lblUrlQRContratoAsistencia").innerText = urlTimbrado;
-  box.style.display = "block";
-}
-
 async function cargarAsistenciaDePuntos() {
   const mesGlobal = document.getElementById("selMesGlobal").value;
   const filtroContratoId = document.getElementById("selContratoGlobal").value;
   const filtroPersonaId = document.getElementById("selPersonaGlobal").value;
+  const empGlobal = document.getElementById("selEmpresaGlobal")?.value || "TODAS";
 
   if (!mesGlobal) return;
   const [anio, mes] = mesGlobal.split("-").map(Number);
@@ -649,8 +677,6 @@ async function cargarAsistenciaDePuntos() {
   const fechaInicioMes = `${mesGlobal}-01`;
   const fechaFinMes = `${mesGlobal}-${String(diasMes).padStart(2, "0")}`;
 
-  // 1. Traemos todos los turnos y marcaciones del mes SIN filtrar aún por contrato en Supabase
-  // Esto permite que un turno en ESPECIALES001 vea las marcaciones hechas en CASA HENRY o cualquier sede
   let qTurnos = supabase
     .from("asistencia_turnos")
     .select("*")
@@ -676,24 +702,29 @@ async function cargarAsistenciaDePuntos() {
     if (errT) throw errT;
     if (errM) throw errM;
 
-    // Lista de IDs de los trabajadores que pertenecen al contrato seleccionado arriba (ej. los de ESPECIALES001)
     const idsUsuariosDelContrato = new Set(listaUsuarios.map(u => u.id));
+    const mapaUsuariosPorId = {};
+    listaUsuarios.forEach(u => { mapaUsuariosPorId[u.id] = u; });
 
-    // Mapa global de turnos por Usuario y Fecha (para encontrar el turno BH de Darío sin importar en qué sede esté)
     const mapaTurnosGlobal = {};
     (todosTurnos || []).forEach(t => {
       mapaTurnosGlobal[`${t.usuario_id}_${t.fecha}`] = t;
     });
 
-    // Filtramos las marcaciones que deben verse en esta pantalla:
-    // Se ven si timbraron en esta sede O si el trabajador pertenece a este contrato (ej. cuando filtras por ESPECIALES001)
+    const pasaFiltroEmpresa = (uid) => {
+      if (empGlobal === "TODAS") return true;
+      const uObj = mapaUsuariosPorId[uid];
+      return uObj ? ((uObj.empresa_nomina || "CLEANINGSEC_CORP") === empGlobal) : true;
+    };
+
     const marcacionesFiltradas = (todasMarcaciones || []).filter(m => {
+      if (!pasaFiltroEmpresa(m.usuario_id)) return false;
       if (filtroContratoId === "TODOS") return true;
       return m.contrato_id === filtroContratoId || idsUsuariosDelContrato.has(m.usuario_id);
     });
 
-    // Filtramos los turnos que pertenecen a este contrato
     const turnosFiltrados = (todosTurnos || []).filter(t => {
+      if (!pasaFiltroEmpresa(t.usuario_id)) return false;
       if (filtroContratoId === "TODOS") return true;
       return t.contrato_id === filtroContratoId || idsUsuariosDelContrato.has(t.usuario_id);
     });
@@ -701,7 +732,6 @@ async function cargarAsistenciaDePuntos() {
     const filasTabla = [];
     const turnosQueYaTimbraron = new Set();
 
-    // 1) Por cada marcación real, creamos su fila y la vinculamos con su turno (así sea de otro contrato)
     marcacionesFiltradas.forEach(m => {
       const claveUF = `${m.usuario_id}_${m.fecha}`;
       const turnoDelDia = mapaTurnosGlobal[claveUF] || null;
@@ -711,10 +741,8 @@ async function cargarAsistenciaDePuntos() {
       filasTabla.push({ t: turnoDelDia, m: m });
     });
 
-    // 2) Solo agregamos como "PENDIENTE INGRESO" los turnos que NO tuvieron ningún timbrado en ninguna sede ese día
     turnosFiltrados.forEach(t => {
       const claveUF = `${t.usuario_id}_${t.fecha}`;
-      // También verificamos si timbró en cualquier otra sede del holding ese día
       const timbroEnOtraSede = (todasMarcaciones || []).some(m => m.usuario_id === t.usuario_id && m.fecha === t.fecha);
       if (!turnosQueYaTimbraron.has(claveUF) && !timbroEnOtraSede) {
         filasTabla.push({ t: t, m: null });
@@ -725,11 +753,10 @@ async function cargarAsistenciaDePuntos() {
     tbody.innerHTML = "";
 
     if (filasTabla.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-3">Sin turnos programados ni marcaciones para el Contrato, Mes y Auxiliar seleccionados.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-3">Sin turnos programados ni marcaciones para el Contrato, Empresa, Mes y Auxiliar seleccionados.</td></tr>';
       return;
     }
 
-    // Ordenar por fecha descendente y por hora de entrada más reciente
     filasTabla.sort((a, b) => {
       const fechaA = a.m ? a.m.fecha : a.t.fecha;
       const fechaB = b.m ? b.m.fecha : b.t.fecha;
@@ -744,7 +771,7 @@ async function cargarAsistenciaDePuntos() {
       const contratoIdFila = m ? m.contrato_id : t.contrato_id;
       const cInfo = mapaContratosPorId[contratoIdFila];
 
-      const uObj = listaUsuarios.find(u => u.id === (m ? m.usuario_id : t.usuario_id));
+      const uObj = mapaUsuariosPorId[m ? m.usuario_id : t.usuario_id];
       const nombreAux = m ? m.usuario_nombre : (uObj ? uObj.nombre_completo : "-");
 
       const estadoCronograma = t ? t.estado_calendario : "SIN TURNO PREVIO";
@@ -827,10 +854,10 @@ async function cargarAsistenciaDePuntos() {
         <td class="text-center fw-bold text-danger">${salidaReal !== "-" ? salidaReal.slice(0, 5) : "-"}</td>
         <td class="text-center fw-bold">${m ? Number(m.horas_trabajadas_reales || 0).toFixed(2) + " h" : "0.00 h"}</td>
         <td class="text-center">
-          ${urlFotoEntrada ? `<a href="${urlFotoEntrada}" target="_blank" class="btn btn-sm btn-outline-success py-0 px-2 fw-bold">📷 IN</a>` : "-"}
+          ${urlFotoEntrada ? `<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fw-bold" onclick="abrirFotoEnModalAsistencia('${urlFotoEntrada}', 'Foto Ingreso — ${nombreAux}', '${fechaFila} (${entradaReal.slice(0, 5)})')">📷 IN</button>` : "-"}
         </td>
         <td class="text-center">
-          ${urlFotoSalida ? `<a href="${urlFotoSalida}" target="_blank" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold">📷 OUT</a>` : "-"}
+          ${urlFotoSalida ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold" onclick="abrirFotoEnModalAsistencia('${urlFotoSalida}', 'Foto Salida — ${nombreAux}', '${fechaFila} (${salidaReal.slice(0, 5)})')">📷 OUT</button>` : "-"}
         </td>
         <td>${m ? (m.observaciones || "Registrado por QR") : (t ? (t.observacion || "-") : "-")}</td>
       `;
@@ -841,6 +868,7 @@ async function cargarAsistenciaDePuntos() {
     alert("Ocurrió un error al cruzar los turnos con la asistencia: " + err.message);
   }
 }
+
 // =====================================================================
 // PESTAÑA 4: HORAS ADICIONALES ($2.01 / $2.34) Y BONOS POR MES/CONTRATO/AUXILIAR
 // =====================================================================
@@ -851,7 +879,7 @@ async function guardarBonoOAjusteMensual(e) {
   if (!uObj) return;
 
   const mesGlobal = document.getElementById("selMesGlobal").value;
-  const fechaCierreMes = `${mesGlobal}-19`; // Asociado al corte del 19 del mes seleccionado
+  const fechaCierreMes = `${mesGlobal}-19`;
   const contratoId = uObj.contrato_base_id || document.getElementById("selContratoGlobal").value;
   const tipo = document.getElementById("hadTipo").value;
   const cantidad = parseFloat(document.getElementById("hadCantidad").value) || 0;
@@ -900,18 +928,15 @@ async function guardarBonoOAjusteMensual(e) {
 }
 
 async function cargarHorasAdicionalesYBonos() {
-  const mesGlobal = document.getElementById("selMesGlobal").value; // Ej: "2026-11"
+  const mesGlobal = document.getElementById("selMesGlobal").value;
   const filtroContratoId = document.getElementById("selContratoGlobal").value;
   const filtroPersonaId = document.getElementById("selPersonaGlobal").value;
+  const empGlobal = document.getElementById("selEmpresaGlobal")?.value || "TODAS";
 
   if (!mesGlobal) return;
-  
-  // 🔴 NUEVO: Definir el ciclo de corte del 20 al 20
+
   const [anio, mes] = mesGlobal.split("-").map(Number);
-  
-  // Mes anterior para la fecha de inicio (20 del mes pasado)
   const fechaInicioCorte = new Date(anio, mes - 2, 20).toISOString().split("T")[0];
-  // Mes actual para la fecha final (20 del mes seleccionado)
   const fechaFinCorte = `${mesGlobal}-20`;
 
   let query = supabase
@@ -923,10 +948,16 @@ async function cargarHorasAdicionalesYBonos() {
 
   if (filtroContratoId !== "TODOS") query = query.eq("contrato_id", filtroContratoId);
   if (filtroPersonaId !== "TODOS") query = query.eq("usuario_id", filtroPersonaId);
-  
-  // Resto de la función continúa igual...
+
   const { data } = await query;
-  const filas = data || [];
+  const mapaUsuariosPorId = {};
+  listaUsuarios.forEach(u => { mapaUsuariosPorId[u.id] = u; });
+
+  const filas = (data || []).filter(r => {
+    if (empGlobal === "TODAS") return true;
+    const uObj = mapaUsuariosPorId[r.usuario_id];
+    return uObj ? ((uObj.empresa_nomina || "CLEANINGSEC_CORP") === empGlobal) : true;
+  });
 
   let sumHPunto = 0, sumMontoPunto = 0;
   let sumHObra = 0, sumMontoObra = 0;
@@ -936,14 +967,14 @@ async function cargarHorasAdicionalesYBonos() {
   tbody.innerHTML = "";
 
   if (filas.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-3">Sin horas adicionales ni bonos para el Contrato, Mes y Auxiliar seleccionados.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" class="text-center text-muted py-3">Sin horas adicionales ni bonos para el Contrato, Empresa, Mes y Auxiliar seleccionados.</td></tr>';
   }
 
   filas.forEach(r => {
     const hAdic = Number(r.cantidad_horas_adicionales || 0);
     const monto = Number(r.monto_total_usd || 0);
 
-if (r.tipo_registro === "HORA_ADICIONAL_PUNTO" || r.tipo_registro === "FERIADO_TRABAJADO") {
+    if (r.tipo_registro === "HORA_ADICIONAL_PUNTO" || r.tipo_registro === "FERIADO_TRABAJADO") {
       sumHPunto += hAdic;
       sumMontoPunto += monto;
     } else if (r.tipo_registro === "HORA_FIN_DE_OBRA") {
@@ -1033,19 +1064,20 @@ async function aprobarTodasLasHorasControl19() {
 }
 
 // =====================================================================
-// PESTAÑA 5: RECEPCIÓN DE SERVICIOS EVENTUALES (CREADOS EN SUPERVISIÓN)
+// PESTAÑA 5: RECEPCIÓN DE SERVICIOS EVENTUALES (DESDE CRM / SUPERVISIÓN)
 // =====================================================================
 async function cargarCatalogoServiciosDelMes() {
   const { data } = await supabase
-    .from("asistencia_servicios")
+    .from("crm_servicios")
     .select("*")
-    .order("fecha_servicio", { ascending: false });
+    .order("creado_en", { ascending: false });
 
   listaServicios = data || [];
   const sel = document.getElementById("srvFiltroServicio");
-  sel.innerHTML = '<option value="TODOS">TODOS LOS SERVICIOS DEL MES</option>';
+  sel.innerHTML = '<option value="TODOS">TODOS LOS SERVICIOS</option>';
   listaServicios.forEach(s => {
-    sel.appendChild(new Option(`${s.nombre_servicio} [${s.codigo_servicio}] (${s.fecha_servicio})`, s.id));
+    const empLabel = s.empresa_emisora === "ECCLEANINGS_EC" ? "ECCLEANINGS SAS" : "CLEANINGSEC CORP SAS";
+    sel.appendChild(new Option(`${s.cliente_nombre} — ${s.nombre_punto || s.codigo_servicio} [${empLabel}]`, s.id));
   });
 }
 
@@ -1053,43 +1085,65 @@ async function cargarMarcacionesDeServicios() {
   const mesGlobal = document.getElementById("selMesGlobal").value;
   const filtroPersonaId = document.getElementById("selPersonaGlobal").value;
   const filtroSrvId = document.getElementById("srvFiltroServicio").value;
+  const empGlobal = document.getElementById("selEmpresaGlobal")?.value || "TODAS";
 
   if (!mesGlobal) return;
   const [anio, mes] = mesGlobal.split("-").map(Number);
   const diasMes = new Date(anio, mes, 0).getDate();
+  const fInicio = `${mesGlobal}-01`;
+  const fFin = `${mesGlobal}-${String(diasMes).padStart(2, "0")}`;
 
   let query = supabase
     .from("asistencia_marcaciones")
     .select("*")
     .eq("tipo_ubicacion", "SERVICIO")
-    .gte("fecha", `${mesGlobal}-01`)
-    .lte("fecha", `${mesGlobal}-${String(diasMes).padStart(2, "0")}`)
+    .gte("fecha", fInicio)
+    .lte("fecha", fFin)
     .order("fecha", { ascending: false });
 
   if (filtroPersonaId !== "TODOS") query = query.eq("usuario_id", filtroPersonaId);
-  if (filtroSrvId !== "TODOS") query = query.eq("servicio_id", filtroSrvId);
+  if (filtroSrvId !== "TODOS") query = query.eq("crm_servicio_id", filtroSrvId);
 
-  const { data } = await query;
+  const [{ data: marcSrv }, { data: turnosMes }] = await Promise.all([
+    query,
+    supabase.from("asistencia_turnos").select("*").gte("fecha", fInicio).lte("fecha", fFin)
+  ]);
+
+  const mapaTurnosUF = {};
+  (turnosMes || []).forEach(t => {
+    mapaTurnosUF[`${t.usuario_id}_${t.fecha}`] = t;
+  });
+
   const tbody = document.getElementById("tbodyServiciosMarcaciones");
   tbody.innerHTML = "";
 
-  const filas = data || [];
+  const filas = (marcSrv || []).filter(m => {
+    const srv = listaServicios.find(s => s.id === (m.crm_servicio_id || m.servicio_id));
+    const empSrv = srv?.empresa_emisora || "CLEANINGSEC_CORP";
+    return empGlobal === "TODAS" || empSrv === empGlobal;
+  });
+
   if (filas.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-3">Sin registros de servicios eventuales para este filtro.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">Sin registros de servicios eventuales para este filtro.</td></tr>';
     return;
   }
 
   filas.forEach(m => {
-    const srv = listaServicios.find(s => s.id === m.servicio_id);
+    const srv = listaServicios.find(s => s.id === (m.crm_servicio_id || m.servicio_id));
     const cInfo = mapaContratosPorId[m.contrato_id];
+    const turnoDia = mapaTurnosUF[`${m.usuario_id}_${m.fecha}`];
     const totalH = Number(m.horas_trabajadas_reales || 0);
-    const baseDescontada = 6;
+    const baseDescontada = turnoDia ? Number(turnoDia.horas_turno_base || 0) : 0;
     const adicObra = Math.max(0, Number((totalH - baseDescontada).toFixed(2)));
+    const empNombre = (srv?.empresa_emisora === "ECCLEANINGS_EC") ? "ECCLEANINGS SAS" : "CLEANINGSEC CORP SAS";
 
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td class="text-center fw-bold">${m.fecha}</td>
-      <td class="fw-bold text-primary">${srv ? `${srv.nombre_servicio} [${srv.codigo_servicio}]` : "SERVICIO EVENTUAL"}</td>
+      <td>
+        <div class="fw-bold text-primary">${srv ? `${srv.cliente_nombre} — ${srv.nombre_punto || srv.codigo_servicio}` : "SERVICIO EVENTUAL"}</div>
+        <small class="text-muted">${empNombre}</small>
+      </td>
       <td class="fw-bold text-dark">${m.usuario_nombre}</td>
       <td class="text-center">${cInfo ? cInfo.codigo_contrato : "-"}</td>
       <td class="text-center fw-bold text-success">${(m.hora_real_entrada || "-").slice(0, 5)}</td>
@@ -1098,7 +1152,10 @@ async function cargarMarcacionesDeServicios() {
       <td class="text-center text-muted">${baseDescontada.toFixed(2)} h</td>
       <td class="text-center fw-bold text-info">${adicObra.toFixed(2)} h ($${(adicObra * TARIFA_HORA_FIN_DE_OBRA).toFixed(2)})</td>
       <td class="text-center">
-        ${m.foto_timestamp_url ? `<a href="${m.foto_timestamp_url}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2">📷 Ver Foto</a>` : "-"}
+        ${(m.foto_timestamp_url || m.foto_entrada_url) ? `<button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fw-bold" onclick="abrirFotoEnModalAsistencia('${m.foto_timestamp_url || m.foto_entrada_url}', 'Foto Ingreso Servicio — ${m.usuario_nombre}', '${m.fecha} (${(m.hora_real_entrada || "-").slice(0, 5)})')">📷 IN</button>` : "-"}
+      </td>
+      <td class="text-center">
+        ${m.foto_salida_url ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-bold" onclick="abrirFotoEnModalAsistencia('${m.foto_salida_url}', 'Foto Salida Servicio — ${m.usuario_nombre}', '${m.fecha} (${(m.hora_real_salida || "-").slice(0, 5)})')">📷 OUT</button>` : "-"}
       </td>
     `;
     tbody.appendChild(tr);
@@ -1158,23 +1215,23 @@ async function cargarHistorialNovedades() {
       <td>${n.descripcion || "-"}</td>
       <td class="text-center">${n.registrado_por || "SUPERVISIÓN"}</td>
       <td class="text-center">
-        ${n.foto_documento_url ? `<a href="${n.foto_documento_url}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2">📷 Ver Evidencia</a>` : "-"}
+        ${n.foto_documento_url ? `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="abrirFotoEnModalAsistencia('${n.foto_documento_url}', 'Evidencia — ${nomTitular}', '${n.fecha_novedad}')">📷 Ver Evidencia</button>` : "-"}
       </td>
     `;
     tbody.appendChild(tr);
   });
 }
+
 // =====================================================================
 // RADAR EN TIEMPO REAL (WEBSOCKETS DE SUPABASE)
 // =====================================================================
 function iniciarSuscripcionEnVivo() {
   supabase
-    .channel('erp-asistencia-vivo')
+    .channel("erp-asistencia-vivo")
     .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'asistencia_marcaciones' },
+      "postgres_changes",
+      { event: "*", schema: "public", table: "asistencia_marcaciones" },
       (payload) => {
-        // Cuando alguien timbra en el QR, recarga estas tablas sin parpadear
         console.log("Timbrado detectado en vivo:", payload);
         cargarAsistenciaDePuntos();
         cargarHorasAdicionalesYBonos();
@@ -1182,16 +1239,15 @@ function iniciarSuscripcionEnVivo() {
       }
     )
     .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'asistencia_turnos' },
-      (payload) => {
-        // Si el supervisor asigna o mueve un turno, refresca el calendario
+      "postgres_changes",
+      { event: "*", schema: "public", table: "asistencia_turnos" },
+      () => {
         renderizarCalendarioMensual();
         cargarAsistenciaDePuntos();
       }
     )
     .subscribe((status) => {
-      if (status === 'SUBSCRIBED') {
+      if (status === "SUBSCRIBED") {
         console.log("📡 Conectado a Supabase en Tiempo Real.");
       }
     });

@@ -37,7 +37,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const hoyISO = new Date().toISOString().split("T")[0];
   document.getElementById("supFecha").value = hoyISO;
   document.getElementById("gasFecha").value = hoyISO;
-
+ const inpFechaSrv = document.getElementById("txtFechaAsignacionSrv");
+  if (inpFechaSrv) inpFechaSrv.value = hoyISO;
   // --- Eventos Servicios Eventuales ---
   document.getElementById("selServicioEventualSup").addEventListener("change", cargarDetallesServicioEventual);
   document.getElementById("btnRefrescarEventuales").addEventListener("click", cargarModuloEventuales);
@@ -146,6 +147,14 @@ async function cargarModuloEventuales(mantenerId = "") {
 
   // Poblar selector de personal de Nómina (Subpestaña 2)
   const selPers = document.getElementById("selPersonalNominaSrv");
+  const selCubre = document.getElementById("selPersonalCubreSrv");
+  if (selCubre) {
+    selCubre.innerHTML = '<option value="">-- Sin cobertura --</option>';
+    listaTodosUsuarios.forEach(u => {
+      selCubre.appendChild(new Option(`${u.nombre_completo} (${u.cargo_etiqueta || u.rol})`, u.id));
+    });
+  }
+
   selPers.innerHTML = '<option value="">-- Seleccione trabajador de Nómina --</option>';
   listaTodosUsuarios.forEach(u => {
     selPers.appendChild(new Option(`${u.nombre_completo} (${u.cargo_etiqueta || u.rol})`, u.id));
@@ -334,11 +343,20 @@ async function agregarPersonalAlServicio(e) {
   e.preventDefault();
   const srv = obtenerServicioActivo();
   const userId = document.getElementById("selPersonalNominaSrv").value;
+  const cubreId = document.getElementById("selPersonalCubreSrv")?.value || "";
+  const fechaSrv = document.getElementById("txtFechaAsignacionSrv")?.value || new Date().toISOString().split("T")[0];
+
   if (!srv || !userId) return;
 
   const u = listaTodosUsuarios.find(x => x.id === userId);
   if (!u) return;
 
+  if (cubreId && cubreId === userId) {
+    alert("El auxiliar que cubre no puede ser la misma persona que sale al servicio.");
+    return;
+  }
+
+  // 1. Registrar en el equipo del servicio (habilita su QR en asistencia-qr.html)
   const { error } = await supabase.from("crm_servicios_personal").upsert([{
     servicio_id: srv.id,
     usuario_id: u.id,
@@ -351,10 +369,71 @@ async function agregarPersonalAlServicio(e) {
     return;
   }
 
-  mostrarAviso(`👥 ${u.nombre_completo} asignado al equipo de ${srv.codigo_servicio}.`);
+  // 2. Actualizar calendario del auxiliar que sale al servicio (conservando su turno base real)
+  const contratoBaseId = u.contrato_base_id || srv.contrato_origen_id || null;
+  if (contratoBaseId) {
+    const { data: turnoPrev } = await supabase
+      .from("asistencia_turnos")
+      .select("horas_turno_base, hora_entrada, hora_salida")
+      .eq("usuario_id", u.id)
+      .eq("fecha", fechaSrv)
+      .maybeSingle();
+
+    await supabase.from("asistencia_turnos").upsert([{
+        contrato_id: contratoBaseId,
+        usuario_id: uCubre.id,
+        fecha: fechaSrv,
+        codigo_turno: "CUBRE",
+        hora_entrada: turnoCubrePrev?.hora_entrada || turnoPrev?.hora_entrada || "07:00",
+        hora_salida: turnoPrev?.hora_salida || turnoCubrePrev?.hora_salida || "15:30",
+        horas_turno_base: turnoCubrePrev?.horas_turno_base ?? turnoPrev?.horas_turno_base ?? 8,
+        estado_calendario: "CUBRIENDO_TURNO",
+        reemplaza_a_usuario_id: u.id,
+        observacion: `Cubre a ${u.nombre_completo} (en ${srv.codigo_servicio})`
+      }], { onConflict: "usuario_id,fecha" });
+      
+    // 3. Si hay compañero que cubre/dobla, marcarlo en VERDE y notificar a Nómina
+    const uCubre = cubreId ? listaTodosUsuarios.find(x => x.id === cubreId) : null;
+    if (uCubre) {
+      const { data: turnoCubrePrev } = await supabase
+        .from("asistencia_turnos")
+        .select("horas_turno_base, hora_entrada, hora_salida")
+        .eq("usuario_id", uCubre.id)
+        .eq("fecha", fechaSrv)
+        .maybeSingle();
+
+      await supabase.from("asistencia_turnos").upsert([{
+        contrato_id: contratoBaseId,
+        usuario_id: uCubre.id,
+        fecha: fechaSrv,
+        codigo_turno: "CUBRE",
+        hora_entrada: turnoCubrePrev?.hora_entrada || "07:00",
+        hora_salida: "19:00",
+        horas_turno_base: turnoCubrePrev?.horas_turno_base ?? 6,
+        estado_calendario: "CUBRIENDO_TURNO",
+        reemplaza_a_usuario_id: u.id,
+        observacion: `Cubre a ${u.nombre_completo} (en ${srv.codigo_servicio})`
+      }], { onConflict: "usuario_id,fecha" });
+
+      await supabase.from("asistencia_novedades").insert([{
+        contrato_id: contratoBaseId,
+        fecha_novedad: fechaSrv,
+        tipo_novedad: "SALIDA_A_SERVICIO",
+        usuario_titular_id: u.id,
+        usuario_reemplazo_id: uCubre.id,
+        descripcion: `Servicio ${srv.codigo_servicio} (${srv.cliente_nombre}): Sale ${u.nombre_completo}, cubre/dobla ${uCubre.nombre_completo}`,
+        registrado_por: sesion ? sesion.nombre : (srv.supervisor_nombre || "SUPERVISIÓN")
+      }]);
+    }
+  }
+
+  if (document.getElementById("selPersonalCubreSrv")) {
+    document.getElementById("selPersonalCubreSrv").value = "";
+  }
+
+  mostrarAviso(`👥 ${u.nombre_completo} asignado a ${srv.codigo_servicio} y calendario (${fechaSrv}) actualizado.`);
   await cargarDetallesServicioEventual();
 }
-
 // =====================================================================
 // SUBPESTAÑA 3: INSUMOS, HERRAMIENTAS Y MAQUINARIA
 // =====================================================================

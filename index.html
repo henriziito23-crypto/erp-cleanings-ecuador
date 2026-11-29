@@ -208,6 +208,17 @@
               </div>
             </div>
           </div>
+
+          <!-- 8. KPIS E INFORMES MENSUALES GERENCIALES -->
+          <div class="col-12 col-md-6">
+            <div class="module-card h-100 m-0" data-modulo-erp="informes" style="border-color: #4f46e5; background: #eef2ff;">
+              <div class="icon-box" style="background: #4f46e5; color: #ffffff;">📊</div>
+              <div>
+                <div class="fw-bold" style="color: #3730a3;">KPIS E INFORMES MENSUALES GERENCIALES</div>
+                <div class="text-muted small">Indicadores operativos, comerciales, logísticos y de calidad</div>
+              </div>
+            </div>
+          </div>
         </div>
 
 <!-- BOTONES MAESTROS DE BACKUP Y BASE DE DATOS (SOLO CONTROL) -->
@@ -368,13 +379,18 @@
           <!-- ===================================================== -->
           <div class="tab-pane fade show active" id="tabAdmContratos">
             <div class="p-3 border rounded bg-white mb-3 shadow-sm">
-              <div class="d-flex justify-content-between align-items-center mb-2">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                 <span class="fw-bold text-primary small" id="lblTituloFormContrato">
-                  ➕ REGISTRAR / CONFIGURAR CONTRATO (GEOCERCA GPS, REPRESENTANTE Y TURNOS T1-T4)
+                  ➕ REGISTRAR / CONFIGURAR CONTRATO (GEOCERCA GPS, REPRESENTANTE Y TURNOS T1-T6)
                 </span>
-                <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="btnCancelarEdicionContrato" style="display: none;">
-                  Cancelar Edición ✖
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-dark fw-bold py-1 px-2" id="btnCapturarMiGPSContrato">
+                    📡 Capturar mi GPS actual
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary py-1" id="btnCancelarEdicionContrato" style="display: none;">
+                    Cancelar Edición ✖
+                  </button>
+                </div>
               </div>
 
               <form id="formNuevoContrato" class="row g-2 align-items-end">
@@ -395,11 +411,11 @@
                 </div>
                 <div class="col-6 col-md-2">
                   <label class="form-label small fw-bold m-0">Latitud GPS *</label>
-                  <input type="number" step="0.0000001" class="form-control form-control-sm fw-bold" id="admLatitudContrato" value="-0.1806530" required>
+                  <input type="number" step="0.0000001" class="form-control form-control-sm fw-bold" id="admLatitudContrato" value="-0.1806530">
                 </div>
                 <div class="col-6 col-md-2">
                   <label class="form-label small fw-bold m-0">Longitud GPS *</label>
-                  <input type="number" step="0.0000001" class="form-control form-control-sm fw-bold" id="admLongitudContrato" value="-78.4678340" required>
+                  <input type="number" step="0.0000001" class="form-control form-control-sm fw-bold" id="admLongitudContrato" value="-78.4678340">
                 </div>
 
                 <!-- FILA 2: REPRESENTANTE DEL CLIENTE -->
@@ -429,46 +445,73 @@
                   <input type="number" class="form-control form-control-sm fw-bold text-center" id="admRadioContrato" value="150" required>
                 </div>
 
-                <!-- FILA 3: 4 TURNOS FIJOS + CHECK DE TURNO ESPECIAL (BANCO DE HORAS) -->
+                <!-- FILA 3: 6 TURNOS FIJOS (3 COLUMNAS x 2 FILAS) -->
                 <div class="col-12 mt-2">
-                  <div class="small fw-bold text-secondary border-bottom pb-1">
-                    🕒 HORARIOS DEL CONTRATO (T1, T2, T3, T4) Y TURNO ESPECIAL (BANCO DE HORAS):
+                  <div class="small fw-bold text-secondary border-bottom pb-1 mb-2">
+                    🕒 HORARIOS DEL CONTRATO (T1 - T6) Y TURNO ESPECIAL (BANCO DE HORAS):
                   </div>
-                </div>
-                <div class="col-6 col-md-2">
-                  <label class="form-label small fw-bold text-primary m-0">Turno 1 (T1) *</label>
-                  <input type="text" class="form-control form-control-sm fw-bold" id="admTurno1" value="07:00 - 15:30" >
-                </div>
-                <div class="col-6 col-md-2">
-                  <label class="form-label small fw-bold text-primary m-0">Turno 2 (T2)</label>
-                  <input type="text" class="form-control form-control-sm fw-bold" id="admTurno2" value="13:00 - 21:00" placeholder="Opcional">
-                </div>
-                <div class="col-6 col-md-2">
-                  <label class="form-label small fw-bold text-primary m-0">Turno 3 (T3)</label>
-                  <input type="text" class="form-control form-control-sm fw-bold" id="admTurno3" value="21:00 - 07:00" placeholder="Opcional">
-                </div>
-                <div class="col-6 col-md-2">
-                  <label class="form-label small fw-bold text-primary m-0">Turno 4 (T4)</label>
-                  <input type="text" class="form-control form-control-sm fw-bold" id="admTurno4" value="" placeholder="Ej: 08:00 - 17:00">
-                </div>
-                <div class="col-12 col-md-4">
-                  <div class="form-check p-2 border rounded bg-light">
-                    <input class="form-check-input ms-1" type="checkbox" id="admCheckTurnoEspecial">
-                    <label class="form-check-label small fw-bold text-dark ms-2" for="admCheckTurnoEspecial">
-                      Habilitar Turno Especial (Sin horario fijo / Banco de Horas según asistencia)
-                    </label>
+                  <div class="row g-2">
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 1 (T1) *</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno1" value="07:00 - 15:30">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 2 (T2)</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno2" value="13:00 - 21:00" placeholder="Opcional">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 3 (T3)</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno3" value="21:00 - 07:00" placeholder="Opcional">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 4 (T4)</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno4" value="" placeholder="Ej: 08:00 - 17:00">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 5 (T5)</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno5" value="" placeholder="Opcional">
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-primary m-0">Turno 6 (T6)</label>
+                      <input type="text" class="form-control form-control-sm fw-bold" id="admTurno6" value="" placeholder="Opcional">
+                    </div>
                   </div>
                 </div>
 
-                <div class="col-12 col-md-4 mt-2">
-                  <button type="button" class="btn btn-sm btn-outline-dark w-100 fw-bold" id="btnCapturarMiGPSContrato">
-                    📡 Capturar mi GPS actual
-                  </button>
+                <!-- FILA 4: SELLO / LOGO DEL CLIENTE (LIMPIO, SIN FONDO GRIS) -->
+                <div class="col-12 mt-2 pt-2 border-top">
+                  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="flex-grow-1">
+                      <label class="form-label small fw-bold text-primary m-0">
+                        🖼️ Sello / Logo del Cliente (Para etiquetas QR):
+                      </label>
+                      <input type="file" class="form-control form-control-sm mt-1" id="admLogoClienteInput" accept="image/*">
+                      <input type="hidden" id="admLogoClienteBase64" value="">
+                    </div>
+                    <div class="text-center" style="min-width: 90px;">
+                      <img id="previewLogoCliente" src="" alt="Sello" style="max-height: 44px; max-width: 90px; object-fit: contain; display: none;" class="border rounded bg-white p-1">
+                      <div id="lblSinLogoCliente" class="small text-muted">Sin sello</div>
+                    </div>
+                  </div>
                 </div>
-                <div class="col-12 col-md-8 mt-2">
-                  <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2" id="btnGuardarContrato">
-                    💾 Guardar Contrato con Geocerca, Representante y Turnos
-                  </button>
+
+                <!-- FILA 5: TURNO ESPECIAL A LA IZQUIERDA + BOTÓN GUARDAR A LA DERECHA -->
+                <div class="col-12 mt-2 pt-2 border-top">
+                  <div class="row g-2 align-items-center">
+                    <div class="col-12 col-md-7">
+                      <div class="form-check m-0">
+                        <input class="form-check-input" type="checkbox" id="admCheckTurnoEspecial">
+                        <label class="form-check-label small fw-bold text-dark" for="admCheckTurnoEspecial">
+                          Habilitar Turno Especial (Sin horario fijo / Banco de Horas según asistencia)
+                        </label>
+                      </div>
+                    </div>
+                    <div class="col-12 col-md-5">
+                      <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2" id="btnGuardarContrato">
+                        💾 Guardar Contrato
+                      </button>
+                    </div>
+                  </div>
                 </div>
               </form>
             </div>
@@ -476,14 +519,14 @@
             <!-- Tabla de todos los contratos creados -->
             <div class="border rounded bg-white p-2 shadow-sm">
               <div class="fw-bold text-dark small mb-2 px-1">LISTADO DE CONTRATOS CONFIGURADOS EN EL ERP:</div>
-              <div class="table-responsive" style="max-height: 340px;">
+              <div class="table-responsive">
                 <table class="table table-sm table-bordered table-hover align-middle m-0">
                   <thead class="table-dark text-center" style="font-size: 0.72rem;">
                     <tr>
                       <th>#</th>
                       <th>CÓDIGO / SEDE</th>
                       <th>REPRESENTANTE CLIENTE</th>
-                      <th>TURNOS HABILITADOS (T1 - T4 / ESPECIAL)</th>
+                      <th>TURNOS HABILITADOS (T1 - T6 / ESPECIAL)</th>
                       <th>GEOCERCA GPS</th>
                       <th>QR ASISTENCIA PUNTO</th>
                       <th style="width: 140px;">ACCIONES</th>
@@ -761,8 +804,13 @@
             <div class="mt-2">
               <input type="text" class="form-control form-control-sm text-center small text-muted" id="txtUrlQR" readonly>
             </div>
+            <div class="mt-2 d-grid">
+              <button type="button" class="btn btn-dark btn-sm fw-bold" id="btnImprimirQRIndividual">
+                🖨️ Abrir Vista Imprimible (Solo esta Etiqueta)
+              </button>
+            </div>
           </div>
-        </div>
+
         <div class="modal-footer py-1">
           <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
           <button type="button" class="btn btn-sm btn-primary fw-bold" id="btnGenerarImagenQR">Ver QR Individual</button>
@@ -799,5 +847,27 @@
       navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW:', err));
     }
   </script>
+
+  <!-- MODAL VISOR QR DE CONTRATO (SIN NUEVA PESTAÑA) -->
+  <div class="modal fade" id="modalVisorQRContrato" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content shadow border-0" style="border-radius: 12px; overflow: hidden;">
+        <div class="modal-header bg-dark text-white py-2">
+          <h6 class="modal-title fw-bold" id="modalQRContratoTitulo">QR de Asistencia</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body text-center p-3 bg-light">
+          <img id="imgModalQRContrato" src="" alt="QR Asistencia" class="img-fluid rounded border bg-white p-2 shadow-sm" style="max-height: 280px;">
+          <div class="mt-2 text-muted small fw-semibold" id="modalQRContratoSubtitulo"></div>
+        </div>
+        <div class="modal-footer py-1 justify-content-between">
+          <a id="linkAbrirRelojDesdeModal" href="#" target="_blank" class="btn btn-sm btn-success fw-bold">📷 Abrir Reloj QR ↗</a>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  
 </body>
 </html>

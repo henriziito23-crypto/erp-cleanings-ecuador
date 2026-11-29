@@ -22,6 +22,7 @@ let imagenRespaldoCargada = null;
 let usuarioValidado = null;
 let marcacionPreviaHoy = null;
 let turnoDiaHoy = null;
+let esFeriadoCalendarioHoy = false;
 
 document.addEventListener("DOMContentLoaded", async () => {
   iniciarRelojVivo();
@@ -143,17 +144,32 @@ async function detectarOrigenQR() {
   const codContrato = (params.get("contrato") || "").trim().toUpperCase();
   const codServicio = (params.get("servicio") || "").trim().toUpperCase();
 
+  if (codContrato) {
+    document.getElementById("lblPuntoDetectado").innerText = `QR DETECTADO: ${codContrato}`;
+    document.getElementById("lblUbicacionNombre").innerText = `📍 PUNTO: ${codContrato} (Valide su PIN)`;
+  }
+
   if (codServicio) {
-    const { data: srv } = await supabase
-      .from("asistencia_servicios")
+    document.getElementById("lblPuntoDetectado").innerText = `QR SERVICIO: ${codServicio}`;
+    document.getElementById("lblUbicacionNombre").innerText = `🚀 SERVICIO: ${codServicio} (Valide su PIN)`;
+
+    const { data: srvCRM } = await supabase
+      .from("crm_servicios")
       .select("*")
       .eq("codigo_servicio", codServicio)
       .maybeSingle();
 
-    if (srv) {
-      servicioActivo = srv;
-      document.getElementById("lblPuntoDetectado").innerText = `SERVICIO: ${srv.nombre_servicio}`;
-      document.getElementById("lblUbicacionNombre").innerText = `🚀 OBRA: ${srv.nombre_servicio} [${srv.codigo_servicio}]`;
+    if (srvCRM) {
+      servicioActivo = {
+        id: srvCRM.id,
+        codigo_servicio: srvCRM.codigo_servicio,
+        nombre_servicio: `${srvCRM.cliente_nombre} — ${srvCRM.nombre_punto || srvCRM.ciudad || ""}`,
+        empresa_emisora: srvCRM.empresa_emisora || "CLEANINGSEC_CORP"
+      };
+      dentroDeGeocerca = true; // Servicios eventuales liberados de GPS
+      document.getElementById("lblPuntoDetectado").innerText = `SERVICIO: ${servicioActivo.codigo_servicio}`;
+      document.getElementById("lblUbicacionNombre").innerText = `🚀 ${servicioActivo.nombre_servicio}`;
+      document.getElementById("lblEstadoGeocerca").innerText = "✅ Servicio Eventual: Ubicación GPS liberada.";
       return;
     }
   }
@@ -177,7 +193,7 @@ async function detectarOrigenQR() {
     sel.value = codContrato;
     document.getElementById("lblPuntoDetectado").innerText = `${contratoActivo.nombre_cliente} [${codContrato}]`;
     document.getElementById("lblUbicacionNombre").innerText = `📍 PUNTO: ${contratoActivo.nombre_cliente}`;
-  } else if (lista.length > 0) {
+  } else if (lista.length > 0 && !codServicio) {
     contratoActivo = lista[0];
     document.getElementById("cajaSelectorManualContrato").style.display = "block";
     document.getElementById("lblUbicacionNombre").innerText = `📍 PUNTO: ${contratoActivo.nombre_cliente}`;
@@ -185,11 +201,10 @@ async function detectarOrigenQR() {
   evaluarGeocercaGPS();
 }
 
-// NUEVA FUNCIÓN: Valida el PIN y habilita solo ENTRADA o SALIDA automáticamente
-// NUEVA FUNCIÓN: Valida el PIN y habilita solo ENTRADA o SALIDA automáticamente
 async function validarEstadoAsistenciaAuxiliar() {
   const pin = document.getElementById("txtPinAuxiliar").value.trim().toUpperCase();
   const btnValidar = document.getElementById("btnValidarPin");
+
   
   if (!pin) {
     alert("Ingrese su PIN primero.");
@@ -199,73 +214,163 @@ async function validarEstadoAsistenciaAuxiliar() {
   btnValidar.disabled = true;
   btnValidar.innerText = "🔍 Buscando...";
 
-try {
-    const { data: rpcUsers, error: errRpc } = await supabase.rpc("login_por_pin", {
-      pin_entrada: pin
+  try {
+    // 1. Autenticar vía Edge Function login-pin para obtener sesión JWT real (requerida por RLS)
+    const { data: authResp, error: errFn } = await supabase.functions.invoke("login-pin", {
+      body: { pin }
     });
 
-    if (errRpc) throw errRpc;
-    const user = Array.isArray(rpcUsers) && rpcUsers.length > 0 ? rpcUsers[0] : null;
+    if (errFn) {
+      alert("⛔ PIN incorrecto o usuario inactivo. Verifique su código con Supervisión.");
+      resetFormularioTimbrado();
+      return;
+    }
+    if (authResp?.error) {
+      alert(`⛔ ${authResp.error}`);
+      resetFormularioTimbrado();
+      return;
+    }
 
-    if (!user) {
+    // 2. Activar sesión JWT en el navegador
+    if (authResp?.session?.access_token && authResp?.session?.refresh_token) {
+      const { error: errSes } = await supabase.auth.setSession({
+        access_token: authResp.session.access_token,
+        refresh_token: authResp.session.refresh_token
+      });
+      if (errSes) throw errSes;
+    } else if (authResp?.access_token && authResp?.refresh_token) {
+      const { error: errSes } = await supabase.auth.setSession({
+        access_token: authResp.access_token,
+        refresh_token: authResp.refresh_token
+      });
+      if (errSes) throw errSes;
+    }
+
+    // Recargar contrato/geocerca ahora que ya tenemos sesión JWT activa
+    // Recargar contratos/servicio con sesión JWT activa para asegurar que mapaContratos esté lleno
+    if (!contratoActivo && !servicioActivo || Object.keys(mapaContratos).length === 0) {
+      await detectarOrigenQR();
+    }
+
+    const user = authResp?.usuario || authResp?.user || authResp?.perfil || null;
+    if (!user || !user.id) {
       alert("⛔ PIN incorrecto o usuario inactivo.");
       resetFormularioTimbrado();
       return;
     }
+
     usuarioValidado = user;
-    document.getElementById("lblNombreAuxValidado").innerText = user.nombre_completo;
+    document.getElementById("lblNombreAuxValidado").innerText = user.nombre_completo || user.nombre || "AUXILIAR";
     document.getElementById("cajaBotonesEvento").style.display = "block";
 
     const ahora = new Date();
-    const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, '0') + "-" + String(ahora.getDate()).padStart(2, '0');
+    const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
     const tipoUbicacion = servicioActivo ? "SERVICIO" : "PUNTO_FIJO";
 
-    // Buscar turno de hoy primero para saber si es Banco de Horas (BH)
+    // Buscar turno de hoy
     const { data: turno } = await supabase
       .from("asistencia_turnos")
       .select("*")
       .eq("usuario_id", user.id)
       .eq("fecha", hoyISO)
       .maybeSingle();
-      
+
     turnoDiaHoy = turno;
 
-    // CORREGIDO 1: Usar el ID real del contrato (contratoActivo.id), NO el texto del select
     const contratoValidacion = servicioActivo
       ? (user.contrato_base_id || servicioActivo.contrato_origen_id)
       : (contratoActivo ? contratoActivo.id : user.contrato_base_id);
-    
-    // Traer todas las marcaciones de hoy en esta sede específica
-    const { data: marcaciones } = await supabase
+
+    // Detectar si hoy es feriado
+    const { data: feriadoHoy } = await supabase
+      .from("feriados_calendario")
+      .select("id")
+      .eq("fecha", hoyISO)
+      .maybeSingle();
+    esFeriadoCalendarioHoy = Boolean(feriadoHoy);
+
+    // Verificar si pertenece a EQUIPO ESPECIALES
+    const cBase = Object.values(mapaContratos).find(c => c.id === user.contrato_base_id);
+    const esEquipoEspeciales = Boolean(
+      (turnoDiaHoy && turnoDiaHoy.codigo_turno === "BH") ||
+      (cBase && (
+        cBase.tiene_turno_especial ||
+        (cBase.codigo_contrato || "").toUpperCase().includes("ESPECIAL") ||
+        (cBase.nombre_cliente || "").toUpperCase().includes("ESPECIAL")
+      ))
+    );
+
+    // CANDADO 1: SERVICIO EVENTUAL (Solo asignados en Supervisión o EQUIPO ESPECIALES)
+    if (servicioActivo) {
+      dentroDeGeocerca = true;
+      if (!esEquipoEspeciales) {
+        const { data: asigSrv } = await supabase
+          .from("crm_servicios_personal")
+          .select("id")
+          .eq("servicio_id", servicioActivo.id)
+          .eq("usuario_id", user.id)
+          .maybeSingle();
+
+        const autorizadoPorTurno = turnoDiaHoy && turnoDiaHoy.estado_calendario === "EN_SERVICIO";
+        if (!asigSrv && !autorizadoPorTurno) {
+          alert(`⛔ No estás asignado al servicio ${servicioActivo.codigo_servicio}. No te puedes registrar aquí.`);
+          resetFormularioTimbrado();
+          return;
+        }
+      }
+    }
+    // CANDADO 2: CONTRATO FIJO (Estricto por cronograma, cobertura o Equipo Especiales)
+    else if (contratoActivo) {
+      // Si hoy está asignado a un servicio eventual, NO puede timbrar en el contrato fijo
+      if (turnoDiaHoy && turnoDiaHoy.estado_calendario === "EN_SERVICIO") {
+        alert(`⛔ Hoy estás asignado a un SERVICIO EVENTUAL (${turnoDiaHoy.observacion || "Servicio"}). Solo puedes registrar tu asistencia en el QR de ese servicio.`);
+        resetFormularioTimbrado();
+        return;
+      }
+
+      if (!esEquipoEspeciales) {
+        const tieneTurnoEnEsteContrato = Boolean(turnoDiaHoy && turnoDiaHoy.contrato_id === contratoActivo.id);
+        const tieneTurnoEnOtroContrato = Boolean(turnoDiaHoy && turnoDiaHoy.contrato_id !== contratoActivo.id);
+        const esSuBaseOSecundario = (user.contrato_base_id === contratoActivo.id || user.contrato_secundario_id === contratoActivo.id);
+
+        if (tieneTurnoEnOtroContrato || (!tieneTurnoEnEsteContrato && !esSuBaseOSecundario)) {
+          alert(`⛔ No es tu contrato asignado (${contratoActivo.nombre_cliente}). No te puedes registrar aquí.`);
+          resetFormularioTimbrado();
+          return;
+        }
+      }
+    }
+    // Traer marcaciones de hoy en esta sede
+    let qMarc = supabase
       .from("asistencia_marcaciones")
       .select("*")
       .eq("usuario_id", user.id)
       .eq("fecha", hoyISO)
       .eq("tipo_ubicacion", tipoUbicacion)
-      .eq("contrato_id", contratoValidacion)
       .order("id", { ascending: false });
-      
-    // CORREGIDO 2: Buscar primero si tiene un turno ABIERTO (con entrada, pero sin hora_real_salida)
+
+    if (contratoValidacion) {
+      qMarc = qMarc.eq("contrato_id", contratoValidacion);
+    }
+
+    const { data: marcaciones, error: errMarc } = await qMarc;
+    if (errMarc) {
+      throw new Error("Error consultando marcaciones previas: " + errMarc.message);
+    }
+
     const turnoAbierto = (marcaciones || []).find(m => m.hora_real_entrada && !m.hora_real_salida) || null;
     const ultimoCerrado = (marcaciones && marcaciones.length > 0) ? marcaciones[0] : null;
-
-    // Verificar si es personal de Trabajos Especiales / Banco de Horas o rotativo
-    const cBase = Object.values(mapaContratos).find(c => c.id === user.contrato_base_id);
     const esVolanteOBancoHoras = (turnoDiaHoy && turnoDiaHoy.codigo_turno === "BH") || (cBase && cBase.tiene_turno_especial);
 
     let marc = null;
     if (turnoAbierto) {
-      // Tiene una entrada pendiente de salida en este punto -> Toca SALIDA
       marc = turnoAbierto;
     } else if (ultimoCerrado && !esVolanteOBancoHoras) {
-      // Es trabajador de turno fijo normal y ya cerró su turno hoy
       marc = ultimoCerrado;
     } else {
-      // No ha entrado hoy, o es Volante (BH) regresando por 2da/3ra vez al punto -> Toca nueva ENTRADA
       marc = null;
     }
 
-    // CORREGIDO 3: Conectar con marcacionPreviaHoy para que el botón de SALIDA sepa qué ID actualizar
     marcacionPreviaHoy = marc;
 
     const btnIn = document.getElementById("cajaBtnEntrada");
@@ -273,24 +378,19 @@ try {
     const radIn = document.getElementById("evEntrada");
     const radOut = document.getElementById("evSalida");
 
-    // Lógica Automática:
     if (!marc) {
-      // No hay marcación abierta -> Habilita ENTRADA
       btnIn.style.display = "block";
       btnOut.style.display = "none";
       radIn.checked = true;
     } else if (marc.hora_real_entrada && !marc.hora_real_salida) {
-      // Tiene entrada abierta, falta salida -> Habilita SALIDA
       btnIn.style.display = "none";
       btnOut.style.display = "block";
       radOut.checked = true;
     } else if (marc.hora_real_entrada && marc.hora_real_salida) {
-      // Ya tiene ambas (solo aplica a trabajadores fijos que no son Banco de Horas)
-      alert(`✅ Su jornada de hoy (${marc.hora_real_entrada.slice(0,5)} a ${marc.hora_real_salida.slice(0,5)}) ya está completada.`);
+      alert(`✅ Su jornada de hoy (${marc.hora_real_entrada.slice(0, 5)} a ${marc.hora_real_salida.slice(0, 5)}) ya está completada.`);
       resetFormularioTimbrado();
       return;
     }
-
   } catch (err) {
     alert("Error conectando con el servidor: " + err.message);
   } finally {
@@ -309,8 +409,8 @@ function resetFormularioTimbrado() {
 function capturarFotoConMarcaDeAgua(nombreTrabajador, nombreLugar, evento) {
   const video = document.getElementById("videoTimestamp");
   const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 480;
+  canvas.width = 480;
+  canvas.height = 360;
   const ctx = canvas.getContext("2d");
 
   if (video && video.srcObject && video.videoWidth > 0) {
@@ -321,11 +421,11 @@ function capturarFotoConMarcaDeAgua(nombreTrabajador, nombreLugar, evento) {
     ctx.fillStyle = "#1e293b";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#64748b";
-    ctx.font = "bold 22px Arial";
-    ctx.fillText("REGISTRO BIOMÉTRICO EN MODO PRUEBA", 95, 200);
+    ctx.font = "bold 20px Arial";
+    ctx.fillText("REGISTRO BIOMÉTRICO EN MODO PRUEBA", 45, 160);
   }
 
-  const hBanda = 96;
+  const hBanda = 86;
   ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
   ctx.fillRect(0, canvas.height - hBanda, canvas.width, hBanda);
 
@@ -336,18 +436,18 @@ function capturarFotoConMarcaDeAgua(nombreTrabajador, nombreLugar, evento) {
     : "GPS Modo Prueba Local";
 
   ctx.fillStyle = evento === "ENTRADA" ? "#4ade80" : "#f87171";
-  ctx.font = "bold 16px Arial";
-  ctx.fillText(`⏱️ ${evento}: ${selloTiempo}`, 14, canvas.height - 66);
+  ctx.font = "bold 14px Arial";
+  ctx.fillText(`⏱️ ${evento}: ${selloTiempo}`, 12, canvas.height - 60);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 15px Arial";
-  ctx.fillText(`👤 ${nombreTrabajador}`, 14, canvas.height - 42);
+  ctx.font = "bold 13px Arial";
+  ctx.fillText(`👤 ${nombreTrabajador}`, 12, canvas.height - 38);
 
   ctx.fillStyle = "#cbd5e1";
-  ctx.font = "13px Arial";
-  ctx.fillText(`📍 ${nombreLugar} | GPS: ${coordsTxt}`, 14, canvas.height - 18);
+  ctx.font = "12px Arial";
+  ctx.fillText(`📍 ${nombreLugar} | GPS: ${coordsTxt}`, 12, canvas.height - 16);
 
-  return canvas.toDataURL("image/jpeg", 0.8);
+  return canvas.toDataURL("image/jpeg", 0.56);
 }
 
 function calcularDiferenciaHoras(hInicio, hFin) {
@@ -378,9 +478,9 @@ async function registrarMarcacionTimestamp(e) {
 
   try {
     const ahora = new Date();
-    const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, '0') + "-" + String(ahora.getDate()).padStart(2, '0');
-    const horaActual = String(ahora.getHours()).padStart(2, '0') + ":" + String(ahora.getMinutes()).padStart(2, '0');
-    
+    const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
+    const horaActual = String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
+
     const esServicio = Boolean(servicioActivo);
     const tipoUbicacion = esServicio ? "SERVICIO" : "PUNTO_FIJO";
     const contratoIdFinal = esServicio
@@ -401,12 +501,13 @@ async function registrarMarcacionTimestamp(e) {
     const hProgEnt = turnoDiaHoy ? turnoDiaHoy.hora_entrada : "07:00";
     const hProgSal = turnoDiaHoy ? turnoDiaHoy.hora_salida : "13:00";
     const horasTurnoBase = esBH ? 99 : (turnoDiaHoy ? Number(turnoDiaHoy.horas_turno_base || 8) : 8);
+
     if (evento === "ENTRADA") {
       const { error: errEnt } = await supabase
         .from("asistencia_marcaciones")
         .insert([{
           contrato_id: contratoIdFinal,
-          servicio_id: esServicio ? servicioActivo.id : null,
+          crm_servicio_id: esServicio ? servicioActivo.id : null,
           usuario_id: usuarioValidado.id,
           usuario_nombre: usuarioValidado.nombre_completo,
           fecha: hoyISO,
@@ -424,12 +525,22 @@ async function registrarMarcacionTimestamp(e) {
       if (errEnt) throw errEnt;
       document.getElementById("lblMensajeExito").innerText = `✓ ENTRADA REGISTRADA: ${usuarioValidado.nombre_completo} a las ${horaActual}.`;
 
- } else { // SALIDA
+    } else { // SALIDA
       const horaEntradaReal = marcacionPreviaHoy ? marcacionPreviaHoy.hora_real_entrada : hProgEnt;
-      const horasReales = calcularDiferenciaHoras(horaEntradaReal, horaActual);
+      const horasRelojReales = calcularDiferenciaHoras(horaEntradaReal, horaActual);
 
-      // Identificar si es Feriado o si pertenece al Equipo de Trabajos Especiales (Banco de Horas 160h)
-      const esFeriadoHoy = turnoDiaHoy && (turnoDiaHoy.codigo_turno === "FERIADO" || turnoDiaHoy.estado_calendario === "FERIADO");
+      // Detectar si el turno programado contempla descuento de almuerzo (ej. 07:00-16:00 = 9h reloj, base = 8h)
+      let descuentoAlmuerzo = 0;
+      if (turnoDiaHoy && !esBH && turnoDiaHoy.hora_entrada && turnoDiaHoy.hora_salida) {
+        const horasRelojProg = calcularDiferenciaHoras(turnoDiaHoy.hora_entrada, turnoDiaHoy.hora_salida);
+        if (horasRelojProg > horasTurnoBase && horasRelojReales > 5) {
+          descuentoAlmuerzo = Number((horasRelojProg - horasTurnoBase).toFixed(2));
+        }
+      }
+
+      // Horas netas trabajadas (descontando almuerzo solo si aplica al turno)
+      const horasReales = Math.max(0, Number((horasRelojReales - descuentoAlmuerzo).toFixed(2)));
+      const esFeriadoHoy = esFeriadoCalendarioHoy || (turnoDiaHoy && (turnoDiaHoy.codigo_turno === "FERIADO" || turnoDiaHoy.estado_calendario === "FERIADO"));
       const cBaseUsu = Object.values(mapaContratos).find(c => c.id === usuarioValidado.contrato_base_id);
       const esEquipoEspeciales = (turnoDiaHoy && turnoDiaHoy.codigo_turno === "BH") ||
         (cBaseUsu && (cBaseUsu.tiene_turno_especial || (cBaseUsu.codigo_contrato || "").includes("ESPECIAL")));
@@ -437,9 +548,7 @@ async function registrarMarcacionTimestamp(e) {
       let obsSalida = `Jornada cumplida (${horasReales}h)`;
       let payloadAdicional = null;
 
-      // =========================================================================
       // CASO 1: DÍA FERIADO ASIGNADO EN EL CRONOGRAMA (Máx $22 por 8h+, o proporcional)
-      // =========================================================================
       if (esFeriadoHoy) {
         const horasReconocidasFeriado = Math.min(8, horasReales);
         const montoFeriado = horasReales >= 8
@@ -464,24 +573,21 @@ async function registrarMarcacionTimestamp(e) {
           estado_aprobacion: "PENDIENTE"
         };
 
-      // =========================================================================
       // CASO 2: EQUIPO TRABAJOS ESPECIALES (Acumula hasta 160h del 20 al 20; el exceso va a $2.34)
-      // =========================================================================
       } else if (esEquipoEspeciales) {
-        // 🔴 CORRECCIÓN: Definir el ciclo de corte del 20 al 20
         const hoyDate = new Date(hoyISO + "T00:00:00");
         const anioH = hoyDate.getFullYear();
-        const mesH = hoyDate.getMonth(); // 0 a 11
+        const mesH = hoyDate.getMonth();
         const diaH = hoyDate.getDate();
-        
+
         let fechaInicioBH, fechaFinBH;
         if (diaH >= 20) {
-          fechaInicioBH = `${anioH}-${String(mesH + 1).padStart(2, '0')}-20`;
+          fechaInicioBH = `${anioH}-${String(mesH + 1).padStart(2, "0")}-20`;
           fechaFinBH = hoyISO;
         } else {
           const mesPasado = mesH === 0 ? 12 : mesH;
           const anioPasado = mesH === 0 ? anioH - 1 : anioH;
-          fechaInicioBH = `${anioPasado}-${String(mesPasado).padStart(2, '0')}-20`;
+          fechaInicioBH = `${anioPasado}-${String(mesPasado).padStart(2, "0")}-20`;
           fechaFinBH = hoyISO;
         }
 
@@ -492,7 +598,6 @@ async function registrarMarcacionTimestamp(e) {
           .gte("fecha", fechaInicioBH)
           .lte("fecha", fechaFinBH);
 
-        // Sumar todas las horas que ya llevaba en el ciclo 20-20 ANTES de cerrar este turno
         const horasPreviasMes = (marcMes || [])
           .filter(m => m.id !== marcacionPreviaHoy.id)
           .reduce((acc, m) => acc + Number(m.horas_trabajadas_reales || 0), 0);
@@ -500,7 +605,6 @@ async function registrarMarcacionTimestamp(e) {
         const nuevoTotalMes = Number((horasPreviasMes + horasReales).toFixed(2));
 
         if (nuevoTotalMes > META_HORAS_MENSUAL_ESPECIALES) {
-          // Si ya había pasado las 160h antes en este ciclo 20-20, TODO este turno es adicional
           const horasExtraEspeciales = horasPreviasMes >= META_HORAS_MENSUAL_ESPECIALES
             ? horasReales
             : Number((nuevoTotalMes - META_HORAS_MENSUAL_ESPECIALES).toFixed(2));
@@ -524,12 +628,10 @@ async function registrarMarcacionTimestamp(e) {
             estado_aprobacion: "PENDIENTE"
           };
         } else {
-          const faltan = Number((META_HORAS_MENSUAL_ESPECIALES - nuevoTotalMes).toFixed(2));
-          obsSalida = `Banco de Horas (20-20): ${nuevoTotalMes}h / 160h acumuladas (Faltan ${faltan}h para meta)`;
+          obsSalida = `Jornada cumplida (${horasReales}h)`;
         }
-      // =========================================================================
+
       // CASO 3: CONTRATO NORMAL EN PUNTO O SERVICIO EVENTUAL (Regla de +30 min)
-      // =========================================================================
       } else {
         const horasExcedentes = Math.max(0, Number((horasReales - horasTurnoBase).toFixed(2)));
         const esHoraExtraValida = horasExcedentes > 0.5;
@@ -587,10 +689,27 @@ async function registrarMarcacionTimestamp(e) {
 
     document.getElementById("imgFotoEstampada").src = fotoBase64;
     document.getElementById("cajaComprobanteTimestamp").style.display = "block";
-    
-    // Limpiar para el siguiente
-    document.getElementById("txtPinAuxiliar").value = "";
-    resetFormularioTimbrado();
+
+    // 1. Apagar cámara para liberar el celular
+    const video = document.getElementById("videoTimestamp");
+    if (video && video.srcObject) {
+      video.srcObject.getTracks().forEach(track => track.stop());
+      video.srcObject = null;
+    }
+
+    // 2. Cerrar sesión JWT temporal
+    await supabase.auth.signOut();
+
+    // 3. Mostrar pantalla limpia de confirmación tras 2.5 segundos
+    setTimeout(() => {
+      document.body.innerHTML = `
+        <div class="d-flex flex-column justify-content-center align-items-center vh-100 text-center p-4 bg-light">
+          <div class="fs-1 mb-2">✅</div>
+          <h4 class="fw-bold text-success">Asistencia Registrada</h4>
+          <p class="text-muted small">El registro se guardó correctamente. Ya puede cerrar esta pestaña.</p>
+        </div>
+      `;
+    }, 2500);
 
   } catch (err) {
     alert("Error al registrar asistencia: " + err.message);

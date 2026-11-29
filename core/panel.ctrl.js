@@ -90,6 +90,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         window.location.href = "./modulo-inventarios/views/inventarios.html";
         return;
       }
+      if (mod === "informes") {
+        window.location.href = "./modulo-informes/views/informes.html";
+        return;
+      }
       const nombres = {
         logistica: "CONTROL DE LOGÍSTICA",
         inventarios: "CONTROL DE INVENTARIOS"
@@ -117,6 +121,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("formNuevoContrato").addEventListener("submit", guardarOModificarContrato);
   document.getElementById("btnCapturarMiGPSContrato")?.addEventListener("click", capturarGPSParaContrato);
   document.getElementById("btnCancelarEdicionContrato").addEventListener("click", limpiarFormularioContrato);
+  document.getElementById("admCheckTurnoEspecial")?.addEventListener("change", (e) => {
+    const esEsp = e.target.checked;
+    const inpLat = document.getElementById("admLatitudContrato");
+    const inpLng = document.getElementById("admLongitudContrato");
+    if (esEsp) {
+      inpLat.value = "";
+      inpLng.value = "";
+      inpLat.disabled = true;
+      inpLng.disabled = true;
+    } else {
+      inpLat.disabled = false;
+      inpLng.disabled = false;
+    }
+  });
 
   document.getElementById("formNuevaArea").addEventListener("submit", guardarOModificarArea);
   document.getElementById("btnCancelarEdicionArea").addEventListener("click", limpiarFormularioArea);
@@ -129,7 +147,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnGenerarImagenQR").addEventListener("click", mostrarQRGenerado);
   document.getElementById("btnExportarExcelQRs").addEventListener("click", exportarTodosLosQRsAExcel);
   document.getElementById("btnImprimirCatalogoQRs").addEventListener("click", imprimirPlanchaEtiquetasQR);
-
+  document.getElementById("btnImprimirQRIndividual")?.addEventListener("click", () => {
+    const piso = document.getElementById("qrSelPiso").value;
+    const area = document.getElementById("qrSelArea").value;
+    if (!piso || !area) {
+      alert("Seleccione Piso y Área primero.");
+      return;
+    }
+    imprimirPlanchaEtiquetasQR({ piso, area });
+  });
   const sesionPrevia = obtenerSesionActiva();
   if (sesionPrevia && sesionPrevia.rol !== "AUXILIAR") {
     await enrutarSegunRol(sesionPrevia, true);
@@ -422,6 +448,8 @@ function renderizarTablaContratosCreados(contratos) {
       c.turno_2_horario ? `<div><strong>T2:</strong> ${c.turno_2_horario}</div>` : "",
       c.turno_3_horario ? `<div><strong>T3:</strong> ${c.turno_3_horario}</div>` : "",
       c.turno_4_horario ? `<div><strong>T4:</strong> ${c.turno_4_horario}</div>` : "",
+      c.turno_5_horario ? `<div><strong>T5:</strong> ${c.turno_5_horario}</div>` : "",
+      c.turno_6_horario ? `<div><strong>T6:</strong> ${c.turno_6_horario}</div>` : "",
       c.tiene_turno_especial ? `<span class="badge bg-info text-dark mt-1">✓ Banco de Horas</span>` : ""
     ].join("");
 
@@ -444,8 +472,9 @@ function renderizarTablaContratosCreados(contratos) {
         <span class="badge bg-success">${c.radio_metros ?? 150} m</span>
       </td>
       <td class="text-center">
-        <a href="${urlTimbradoPunto}" target="_blank" class="btn btn-sm btn-outline-dark py-0 px-2 fw-bold mb-1 d-block">📷 Abrir Reloj QR</a>
-        <a href="${qrImgPunto}" target="_blank" class="small text-primary fw-bold text-decoration-none">Ver Imagen QR ↗</a>
+        <button type="button" class="btn btn-sm btn-outline-dark py-0 px-2 fw-bold" data-ver-qr="${c.id}">
+          📱 Ver QR
+        </button>
       </td>
       <td class="text-center">
         <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-bold me-1" data-edit-contrato="${c.id}">✏️</button>
@@ -453,6 +482,13 @@ function renderizarTablaContratosCreados(contratos) {
       </td>
     `;
 
+    tr.querySelector(`[data-ver-qr="${c.id}"]`).addEventListener("click", () => {
+      document.getElementById("modalQRContratoTitulo").innerText = `QR Asistencia — ${c.nombre_cliente}`;
+      document.getElementById("imgModalQRContrato").src = qrImgPunto;
+      document.getElementById("modalQRContratoSubtitulo").innerText = `Código: ${c.codigo_contrato} | ${c.tiene_turno_especial ? "Sin restricción GPS (Equipo Especiales)" : `Geocerca: ${c.radio_metros ?? 150}m`}`;
+      document.getElementById("linkAbrirRelojDesdeModal").href = urlTimbradoPunto;
+      new window.bootstrap.Modal(document.getElementById("modalVisorQRContrato")).show();
+    });
     tr.querySelector(`[data-edit-contrato="${c.id}"]`).addEventListener("click", () => prepararEdicionContrato(c));
     tr.querySelector(`[data-del-contrato="${c.id}"]`).addEventListener("click", () => eliminarContrato(c));
     tbody.appendChild(tr);
@@ -477,25 +513,102 @@ function prepararEdicionContrato(contrato) {
   document.getElementById("admTurno2").value = contrato.turno_2_horario || "";
   document.getElementById("admTurno3").value = contrato.turno_3_horario || "";
   document.getElementById("admTurno4").value = contrato.turno_4_horario || "";
+  document.getElementById("admTurno5").value = contrato.turno_5_horario || "";
+  document.getElementById("admTurno6").value = contrato.turno_6_horario || "";
   document.getElementById("admCheckTurnoEspecial").checked = Boolean(contrato.tiene_turno_especial);
 
   document.getElementById("lblTituloFormContrato").innerText = `✏️ MODIFICANDO CONTRATO: ${contrato.nombre_cliente}`;
   document.getElementById("btnGuardarContrato").innerText = "💾 Actualizar Contrato";
   document.getElementById("btnGuardarContrato").className = "btn btn-sm btn-warning w-100 fw-bold text-dark py-2";
   document.getElementById("btnCancelarEdicionContrato").style.display = "inline-block";
+  document.getElementById("admLogoClienteInput")?.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 180;
+        const escala = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = Math.round(img.width * escala);
+        canvas.height = Math.round(img.height * escala);
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const comprimido = canvas.toDataURL("image/webp", 0.72);
+        document.getElementById("admLogoClienteBase64").value = comprimido;
+        const prev = document.getElementById("previewLogoCliente");
+        prev.src = comprimido;
+        prev.style.display = "inline-block";
+        document.getElementById("lblSinLogoCliente").style.display = "none";
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById("admLogoClienteInput")?.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxW = 180;
+        const escala = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = Math.round(img.width * escala);
+        canvas.height = Math.round(img.height * escala);
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        const comprimido = canvas.toDataURL("image/webp", 0.72);
+        document.getElementById("admLogoClienteBase64").value = comprimido;
+        const prev = document.getElementById("previewLogoCliente");
+        prev.src = comprimido;
+        prev.style.display = "inline-block";
+        document.getElementById("lblSinLogoCliente").style.display = "none";
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  const logoPrev = contrato.logo_cliente_url || "";
+  if (document.getElementById("admLogoClienteBase64")) {
+    document.getElementById("admLogoClienteBase64").value = logoPrev;
+    const prev = document.getElementById("previewLogoCliente");
+    const lblSin = document.getElementById("lblSinLogoCliente");
+    if (logoPrev) {
+      prev.src = logoPrev;
+      prev.style.display = "inline-block";
+      lblSin.style.display = "none";
+    } else {
+      prev.src = "";
+      prev.style.display = "none";
+      lblSin.style.display = "block";
+    }
+  }
 }
 
 function limpiarFormularioContrato() {
   document.getElementById("formNuevoContrato").reset();
   document.getElementById("editContratoId").value = "";
   document.getElementById("admCiudadContrato").value = "Quito";
-  document.getElementById("admLatitudContrato").value = "-0.1806530";
-  document.getElementById("admLongitudContrato").value = "-78.4678340";
+  const inpLat = document.getElementById("admLatitudContrato");
+  const inpLng = document.getElementById("admLongitudContrato");
+  inpLat.disabled = false;
+  inpLng.disabled = false;
+  inpLat.value = "-0.1806530";
+  inpLng.value = "-78.4678340";
   document.getElementById("admRadioContrato").value = "150";
-  document.getElementById("admTurno1").value = "07:00 - 15:30";
-  document.getElementById("admTurno2").value = "13:00 - 21:00";
-  document.getElementById("admTurno3").value = "21:00 - 07:00";
+  document.getElementById("admTurno1").value = "";
+  document.getElementById("admTurno2").value = "";
+  document.getElementById("admTurno3").value = "";
   document.getElementById("admTurno4").value = "";
+  document.getElementById("admTurno5").value = "";
+  document.getElementById("admTurno6").value = "";
   document.getElementById("admCheckTurnoEspecial").checked = false;
 
   document.getElementById("lblTituloFormContrato").innerText =
@@ -503,6 +616,13 @@ function limpiarFormularioContrato() {
   document.getElementById("btnGuardarContrato").innerText = "💾 Guardar Contrato con Geocerca, Representante y Turnos";
   document.getElementById("btnGuardarContrato").className = "btn btn-sm btn-primary w-100 fw-bold py-2";
   document.getElementById("btnCancelarEdicionContrato").style.display = "none";
+  if (document.getElementById("admLogoClienteBase64")) {
+    document.getElementById("admLogoClienteBase64").value = "";
+    const prev = document.getElementById("previewLogoCliente");
+    const lblSin = document.getElementById("lblSinLogoCliente");
+    if (prev) { prev.src = ""; prev.style.display = "none"; }
+    if (lblSin) lblSin.style.display = "block";
+  }
 }
 
 async function guardarOModificarContrato(e) {
@@ -510,13 +630,16 @@ async function guardarOModificarContrato(e) {
   const editId = document.getElementById("editContratoId").value;
   const codigo = document.getElementById("admCodContrato").value.trim().toUpperCase();
   const nombre = document.getElementById("admNomContrato").value.trim().toUpperCase();
+  const esEspecial = document.getElementById("admCheckTurnoEspecial").checked;
+  const latVal = parseFloat(document.getElementById("admLatitudContrato").value);
+  const lngVal = parseFloat(document.getElementById("admLongitudContrato").value);
 
   const payload = {
     codigo_contrato: codigo,
     nombre_cliente: nombre,
     ciudad: document.getElementById("admCiudadContrato").value.trim(),
-    latitud: parseFloat(document.getElementById("admLatitudContrato").value),
-    longitud: parseFloat(document.getElementById("admLongitudContrato").value),
+    latitud: esEspecial || Number.isNaN(latVal) ? null : latVal,
+    longitud: esEspecial || Number.isNaN(lngVal) ? null : lngVal,
     radio_metros: parseInt(document.getElementById("admRadioContrato").value, 10) || 150,
     representante_nombre: document.getElementById("admRepNombre").value.trim().toUpperCase(),
     representante_cargo: document.getElementById("admRepCargo").value.trim().toUpperCase(),
@@ -526,10 +649,14 @@ async function guardarOModificarContrato(e) {
     turno_2_horario: document.getElementById("admTurno2").value.trim(),
     turno_3_horario: document.getElementById("admTurno3").value.trim(),
     turno_4_horario: document.getElementById("admTurno4").value.trim(),
-    tiene_turno_especial: document.getElementById("admCheckTurnoEspecial").checked,
+    turno_5_horario: document.getElementById("admTurno5").value.trim(),
+    turno_6_horario: document.getElementById("admTurno6").value.trim(),
+    tiene_turno_especial: esEspecial,
+    logo_cliente_url: document.getElementById("admLogoClienteBase64")?.value || null,
     activo: true
   };
 
+  
   const res = editId
     ? await supabase.from("trazabilidad_contratos").update(payload).eq("id", editId)
     : await supabase.from("trazabilidad_contratos").insert([payload]);
@@ -1130,14 +1257,29 @@ function exportarTodosLosQRsAExcel() {
   window.XLSX.writeFile(wb, `QRs_${codContrato}_${fechaHoy}.xlsx`);
 }
 
-function imprimirPlanchaEtiquetasQR() {
+async function imprimirPlanchaEtiquetasQR(filtroIndividual = null) {
   const sel = document.getElementById("selContratoActivo");
   const opt = sel.options[sel.selectedIndex];
   if (!opt || !opt.value) return;
 
+  const esIndividual = Boolean(filtroIndividual?.piso && filtroIndividual?.area);
   const codContrato = opt.value;
   const nombreCliente = opt.dataset.nombreCliente || codContrato;
-  const pisos = Object.keys(mapaCatalogoContratoActual);
+  const contratoObj = listaContratosUsuario.find(c => c.codigo_contrato === codContrato);
+  let logoCliente = contratoObj?.logo_cliente_url || "";
+
+  // Respaldo directo a BD por si obtenerContratosAutorizados no trajo logo_cliente_url
+  if (!logoCliente && navigator.onLine) {
+    const { data: cData } = await supabase
+      .from("trazabilidad_contratos")
+      .select("logo_cliente_url")
+      .eq("codigo_contrato", codContrato)
+      .maybeSingle();
+    if (cData?.logo_cliente_url) logoCliente = cData.logo_cliente_url;
+  }
+
+  const logoCleanings = "https://drive.google.com/thumbnail?id=14SqUGvm7kp9-WbKZI85KwjSr-JCUUoXO&sz=w300";
+  const pisos = esIndividual ? [filtroIndividual.piso] : Object.keys(mapaCatalogoContratoActual);
 
   if (pisos.length === 0) {
     alert("Este contrato aún no tiene áreas registradas.");
@@ -1148,14 +1290,28 @@ function imprimirPlanchaEtiquetasQR() {
   let tarjetasHTML = "";
 
   pisos.forEach(piso => {
-    (mapaCatalogoContratoActual[piso] || []).forEach(item => {
+    const areasPiso = esIndividual
+      ? [{ area: filtroIndividual.area }]
+      : (mapaCatalogoContratoActual[piso] || []);
+
+    areasPiso.forEach(item => {
       const datosQR = generarDatosQRPuerta(urlBaseRaiz, codContrato, piso, item.area);
       tarjetasHTML += `
         <div class="card-qr">
-          <div class="cliente">${nombreCliente}</div>
-          <div class="piso">${piso}</div>
+          <div class="card-qr-top">
+            <div class="logo-slot left">
+              ${logoCliente ? `<img src="${logoCliente}" alt="Logo Cliente" class="logo-esquina">` : ""}
+            </div>
+            <div class="titulos-centro">
+              <div class="cliente">${nombreCliente}</div>
+              <div class="piso">${piso}</div>
+            </div>
+            <div class="logo-slot right">
+              <img src="${logoCleanings}" alt="Cleanings" class="logo-esquina">
+            </div>
+          </div>
           <div class="area">${item.area}</div>
-          <img src="${datosQR.qrImgUrl}" alt="QR">
+          <img src="${datosQR.qrImgUrl}" alt="QR" class="img-qr">
           <div class="pie">CONTROL DE LIMPIEZA Y BIOSEGURIDAD — CLEANINGS ECUADOR</div>
         </div>
       `;
@@ -1173,11 +1329,17 @@ function imprimirPlanchaEtiquetasQR() {
         body { font-family: Arial, sans-serif; margin: 15px; background: #fff; }
         .no-print { margin-bottom: 15px; text-align: right; }
         .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-        .card-qr { border: 2px solid #0f172a; border-radius: 10px; padding: 12px; text-align: center; page-break-inside: avoid; }
-        .cliente { font-size: 11px; font-weight: bold; color: #0284c7; text-transform: uppercase; }
-        .piso { font-size: 12px; font-weight: bold; color: #475569; margin-top: 2px; }
-        .area { font-size: 14px; font-weight: 900; color: #0f172a; margin: 4px 0 8px 0; }
-        .card-qr img { width: 165px; height: 165px; object-fit: contain; }
+        .card-qr { border: 2px solid #0f172a; border-radius: 10px; padding: 10px 12px; text-align: center; page-break-inside: avoid; }
+        .card-qr-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; margin-bottom: 4px; }
+        .logo-slot { width: 80px; display: flex; align-items: center; }
+        .logo-slot.left { justify-content: flex-start; }
+        .logo-slot.right { justify-content: flex-end; }
+        .logo-esquina { max-height: 46px; max-width: 78px; width: auto; height: auto; object-fit: contain; }
+        .titulos-centro { flex: 1; text-align: center; }
+        .cliente { font-size: 10.5px; font-weight: bold; color: #0284c7; text-transform: uppercase; line-height: 1.15; }
+        .piso { font-size: 11px; font-weight: bold; color: #475569; margin-top: 2px; }
+        .area { font-size: 13.5px; font-weight: 900; color: #0f172a; margin: 2px 0 8px 0; }
+        .card-qr img.img-qr { width: 165px; height: 165px; object-fit: contain; }
         .pie { font-size: 8.5px; font-weight: bold; color: #64748b; margin-top: 6px; letter-spacing: 0.4px; }
         @media print { .no-print { display: none; } }
       </style>
@@ -1192,7 +1354,6 @@ function imprimirPlanchaEtiquetasQR() {
   `);
   ventana.document.close();
 }
-
 // =====================================================================
 // HERRAMIENTA ROOT: LIMPIEZA MAESTRA DE BASES DE DATOS
 // =====================================================================

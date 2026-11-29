@@ -157,13 +157,25 @@
                   <div class="fw-bold text-primary small mb-2">
                     👥 ASIGNAR PERSONAL DE NÓMINA AL SERVICIO EVENTUAL
                   </div>
-                  <form id="formAsignarPersonalSrv" class="row g-2 align-items-end mb-3">
-                    <div class="col-8">
-                      <label class="form-label small fw-bold m-0">Seleccionar Auxiliar / Personal (Base Nómina) *</label>
+                  <<form id="formAsignarPersonalSrv" class="row g-2 align-items-end mb-3">
+                    <div class="col-12 col-md-5">
+                      <label class="form-label small fw-bold m-0">1. Auxiliar que va al Servicio (Celeste) *</label>
                       <select class="form-select form-select-sm fw-bold border-primary" id="selPersonalNominaSrv" required></select>
                     </div>
-                    <div class="col-4">
-                      <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">➕ Agregar al Equipo</button>
+                    <div class="col-6 col-md-3">
+                      <label class="form-label small fw-bold m-0">2. Fecha Servicio *</label>
+                      <input type="date" class="form-control form-control-sm fw-bold border-primary" id="txtFechaAsignacionSrv" required>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <label class="form-label small fw-bold text-success m-0">3. Quién Cubre / Dobla (Verde - Opcional)</label>
+                      <select class="form-select form-select-sm fw-bold border-success" id="selPersonalCubreSrv">
+                        <option value="">-- Sin cobertura --</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">
+                        ➕ Agregar al Equipo y Actualizar Calendario
+                      </button>
                     </div>
                   </form>
                   <div class="table-responsive">
