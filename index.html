@@ -763,15 +763,17 @@
     </div>
   </div>
 
-  <!-- MODAL: GENERADOR INDIVIDUAL Y EXPORTACIÓN MASIVA A EXCEL DE QRs -->
+  <!-- MODAL: CÓDIGOS QR (MASIVO, INDIVIDUAL Y SELECCIÓN PERSONALIZADA) -->
   <div class="modal fade" id="modalGeneradorQR" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
       <div class="modal-content border-0 shadow">
         <div class="modal-header bg-dark text-white py-2">
-          <h6 class="modal-title fw-bold">📱 Códigos QR de Puerta del Contrato Activo</h6>
+          <h6 class="modal-title fw-bold">Códigos Qr</h6>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
         </div>
+
         <div class="modal-body">
+          <!-- 1. EXPORTACIÓN MASIVA DEL CONTRATO ACTIVO -->
           <div class="p-3 mb-3 rounded border bg-light text-center">
             <div class="fw-bold text-dark small mb-1">EXPORTACIÓN MASIVA DEL CONTRATO SELECCIONADO</div>
             <p class="text-muted small mb-2" style="font-size: 0.74rem;">
@@ -788,6 +790,59 @@
           </div>
 
           <hr class="my-2">
+
+          <!-- 2. NUEVA OPCIÓN: SELECCIÓN PERSONALIZADA (VARIOS CONTRATOS) -->
+          <div class="p-3 mb-3 rounded border border-primary bg-white shadow-sm">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold text-primary small">📌 SELECCIÓN PERSONALIZADA (VARIOS CONTRATOS)</span>
+              <span class="badge bg-primary" id="badgeCantColaQR">0 en cola</span>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label small fw-bold m-0">1. Contrato:</label>
+              <select class="form-select form-select-sm" id="qrMultiContrato">
+                <option value="">Seleccione contrato...</option>
+              </select>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-6">
+                <label class="form-label small fw-bold m-0">2. Piso:</label>
+                <select class="form-select form-select-sm" id="qrMultiPiso" disabled>
+                  <option value="">Seleccione piso...</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label class="form-label small fw-bold m-0">3. Área:</label>
+                <select class="form-select form-select-sm" id="qrMultiArea" disabled>
+                  <option value="">Seleccione área...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="d-grid mb-2">
+              <button type="button" class="btn btn-outline-primary btn-sm fw-bold" id="btnAgregarQRCola">
+                ➕ Agregar Área a la Lista de Impresión
+              </button>
+            </div>
+
+            <!-- Lista de QRs agregados -->
+            <div id="listaColaQRs" class="border rounded p-2 bg-light mb-2" style="max-height: 145px; overflow-y: auto; font-size: 0.78rem;">
+              <div class="text-muted text-center small">Aún no has agregado áreas a la lista.</div>
+            </div>
+
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-dark btn-sm fw-bold flex-grow-1" id="btnImprimirColaQRs" disabled>
+                🖨️ Imprimir Solo Seleccionados (0)
+              </button>
+              <button type="button" class="btn btn-outline-danger btn-sm fw-bold" id="btnVaciarColaQRs" disabled title="Vaciar lista">
+                🗑️
+              </button>
+            </div>
+          </div>
+
+          <hr class="my-2">
+
+          <!-- 3. CONSULTA INDIVIDUAL POR ÁREA -->
           <div class="fw-bold text-secondary small mb-2">CONSULTA INDIVIDUAL POR ÁREA:</div>
           <div class="mb-2">
             <label class="form-label small fw-bold m-0">1. Seleccione Piso:</label>
@@ -810,6 +865,7 @@
               </button>
             </div>
           </div>
+        </div>
 
         <div class="modal-footer py-1">
           <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
@@ -818,7 +874,7 @@
       </div>
     </div>
   </div>
-
+  
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>

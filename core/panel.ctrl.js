@@ -25,6 +25,8 @@ let parametrosQR = {};
 let listaContratosUsuario = [];
 let mapaCatalogoContratoActual = {};
 let cacheUsuariosContratoActual = [];
+let colaQRsPersonalizados = [];
+let cacheCatalogosMultiQR = {};
 
 document.addEventListener("DOMContentLoaded", async () => {
   inicializarMonitorOffline();
@@ -154,6 +156,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       alert("Seleccione Piso y Área primero.");
       return;
     }
+    // Eventos de Selección Personalizada Multi-Contrato de QRs
+  document.getElementById("modalGeneradorQR")?.addEventListener("show.bs.modal", poblarContratosMultiQR);
+  document.getElementById("qrMultiContrato")?.addEventListener("change", alCambiarContratoMultiQR);
+  document.getElementById("qrMultiPiso")?.addEventListener("change", poblarAreasMultiQR);
+  document.getElementById("btnAgregarQRCola")?.addEventListener("click", agregarAreaAColaQR);
+  document.getElementById("btnImprimirColaQRs")?.addEventListener("click", imprimirColaPersonalizadaQR);
+  document.getElementById("btnVaciarColaQRs")?.addEventListener("click", () => {
+    colaQRsPersonalizados = [];
+    renderizarColaQRs();
+  });
+
     imprimirPlanchaEtiquetasQR({ piso, area });
   });
   const sesionPrevia = obtenerSesionActiva();
@@ -1110,6 +1123,7 @@ function renderizarOpcionesContrato(contratos, sesion) {
   }
 
   alCambiarContratoActivo();
+  poblarContratosMultiQR();
 }
 
 function filtrarComboContratos(e) {
@@ -1257,6 +1271,215 @@ function exportarTodosLosQRsAExcel() {
   window.XLSX.writeFile(wb, `QRs_${codContrato}_${fechaHoy}.xlsx`);
 }
 
+async function poblarContratosMultiQR() {
+  const sel = document.getElementById("qrMultiContrato");
+  if (!sel) return;
+  const valorPrevio = sel.value;
+
+  if (!listaContratosUsuario || listaContratosUsuario.length === 0) {
+    const { data } = await supabase
+      .from("trazabilidad_contratos")
+      .select("*")
+      .eq("activo", true)
+      .order("nombre_cliente", { ascending: true });
+    listaContratosUsuario = data || [];
+  }
+
+  sel.innerHTML = '<option value="">Seleccione contrato...</option>';
+  listaContratosUsuario.forEach(c => {
+    const opt = document.createElement("option");
+    opt.value = c.codigo_contrato;
+    opt.textContent = `${c.nombre_cliente} [${c.codigo_contrato}]`;
+    opt.dataset.nombreCliente = c.nombre_cliente;
+    sel.appendChild(opt);
+  });
+
+  // Enlace directo de eventos (garantiza que siempre respondan sin duplicarse)
+  sel.onchange = alCambiarContratoMultiQR;
+  const selPiso = document.getElementById("qrMultiPiso");
+  if (selPiso) selPiso.onchange = poblarAreasMultiQR;
+
+  const btnAdd = document.getElementById("btnAgregarQRCola");
+  if (btnAdd) btnAdd.onclick = agregarAreaAColaQR;
+
+  const btnImp = document.getElementById("btnImprimirColaQRs");
+  if (btnImp) btnImp.onclick = imprimirColaPersonalizadaQR;
+
+  const btnVac = document.getElementById("btnVaciarColaQRs");
+  if (btnVac) {
+    btnVac.onclick = () => {
+      colaQRsPersonalizados = [];
+      renderizarColaQRs();
+    };
+  }
+
+  if (valorPrevio && listaContratosUsuario.some(c => c.codigo_contrato === valorPrevio)) {
+    sel.value = valorPrevio;
+    await alCambiarContratoMultiQR();
+  }
+}
+
+async function alCambiarContratoMultiQR() {
+  const codContrato = document.getElementById("qrMultiContrato").value;
+  const selPiso = document.getElementById("qrMultiPiso");
+  const selArea = document.getElementById("qrMultiArea");
+
+  selPiso.innerHTML = '<option value="">Cargando pisos...</option>';
+  selPiso.disabled = true;
+  selArea.innerHTML = '<option value="">Seleccione área...</option>';
+  selArea.disabled = true;
+
+  if (!codContrato) {
+    selPiso.innerHTML = '<option value="">Seleccione piso...</option>';
+    return;
+  }
+
+  try {
+    let catalogo = cacheCatalogosMultiQR[codContrato];
+    if (!catalogo) {
+      catalogo = await obtenerMapaPisosAreasPorContrato(codContrato);
+      cacheCatalogosMultiQR[codContrato] = catalogo;
+    }
+
+    const pisos = Object.keys(catalogo || {});
+    if (pisos.length === 0) {
+      selPiso.innerHTML = '<option value="">Sin pisos registrados</option>';
+      return;
+    }
+
+    selPiso.innerHTML = '<option value="">Seleccione piso...</option>';
+    pisos.forEach(p => {
+      const opt = document.createElement("option");
+      opt.value = p;
+      opt.textContent = p;
+      selPiso.appendChild(opt);
+    });
+    selPiso.disabled = false;
+  } catch (err) {
+    console.error("Error cargando pisos multi-QR:", err);
+    selPiso.innerHTML = '<option value="">Error al cargar pisos</option>';
+  }
+}
+function poblarAreasMultiQR() {
+  const codContrato = document.getElementById("qrMultiContrato").value;
+  const piso = document.getElementById("qrMultiPiso").value;
+  const selArea = document.getElementById("qrMultiArea");
+
+  selArea.innerHTML = '<option value="">Seleccione área...</option>';
+  const catalogo = cacheCatalogosMultiQR[codContrato] || {};
+
+  if (!piso || !catalogo[piso]) {
+    selArea.disabled = true;
+    return;
+  }
+
+  catalogo[piso].forEach(item => {
+    const opt = document.createElement("option");
+    opt.value = item.area;
+    opt.textContent = `${item.area} (${item.tipo})`;
+    selArea.appendChild(opt);
+  });
+  selArea.disabled = false;
+}
+
+function agregarAreaAColaQR() {
+  const selContrato = document.getElementById("qrMultiContrato");
+  const codContrato = selContrato.value;
+  const piso = document.getElementById("qrMultiPiso").value;
+  const area = document.getElementById("qrMultiArea").value;
+
+  if (!codContrato || !piso || !area) {
+    alert("Seleccione Contrato, Piso y Área para agregar a la lista.");
+    return;
+  }
+
+  const yaExiste = colaQRsPersonalizados.some(
+    x => x.codContrato === codContrato && x.piso === piso && x.area === area
+  );
+  if (yaExiste) {
+    alert("Esa área ya está agregada en la lista de impresión.");
+    return;
+  }
+
+  const optContrato = selContrato.options[selContrato.selectedIndex];
+  const contratoObj = (listaContratosUsuario || []).find(c => c.codigo_contrato === codContrato);
+
+  colaQRsPersonalizados.push({
+    codContrato,
+    nombreCliente: optContrato?.dataset.nombreCliente || codContrato,
+    logoCliente: contratoObj?.logo_cliente_url || "",
+    piso,
+    area
+  });
+
+  renderizarColaQRs();
+}
+
+function renderizarColaQRs() {
+  const contenedor = document.getElementById("listaColaQRs");
+  const badge = document.getElementById("badgeCantColaQR");
+  const btnImprimir = document.getElementById("btnImprimirColaQRs");
+  const btnVaciar = document.getElementById("btnVaciarColaQRs");
+  const total = colaQRsPersonalizados.length;
+
+  badge.innerText = `${total} en cola`;
+  btnImprimir.innerText = `🖨️ Imprimir Solo Seleccionados (${total})`;
+  btnImprimir.disabled = total === 0;
+  btnVaciar.disabled = total === 0;
+
+  if (total === 0) {
+    contenedor.innerHTML = '<div class="text-muted text-center small">Aún no has agregado áreas a la lista.</div>';
+    return;
+  }
+
+  contenedor.innerHTML = "";
+  colaQRsPersonalizados.forEach((item, idx) => {
+    const fila = document.createElement("div");
+    fila.className = "d-flex justify-content-between align-items-center bg-white border rounded px-2 py-1 mb-1";
+    fila.innerHTML = `
+      <div class="text-truncate me-2">
+        <span class="badge bg-dark me-1">${item.codContrato}</span>
+        <strong>${item.area}</strong> <span class="text-muted">(${item.piso})</span>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 fw-bold" data-quitar-cola="${idx}">✖</button>
+    `;
+    fila.querySelector(`[data-quitar-cola="${idx}"]`).addEventListener("click", () => {
+      colaQRsPersonalizados.splice(idx, 1);
+      renderizarColaQRs();
+    });
+    contenedor.appendChild(fila);
+  });
+}
+
+async function imprimirColaPersonalizadaQR() {
+  if (colaQRsPersonalizados.length === 0) {
+    alert("Agregue al menos un área a la lista de impresión.");
+    return;
+  }
+
+  // Completar logos faltantes desde Supabase si alguno vino vacío
+  const codigosSinLogo = [...new Set(
+    colaQRsPersonalizados.filter(x => !x.logoCliente).map(x => x.codContrato)
+  )];
+
+  if (codigosSinLogo.length > 0 && navigator.onLine) {
+    const { data } = await supabase
+      .from("trazabilidad_contratos")
+      .select("codigo_contrato, logo_cliente_url")
+      .in("codigo_contrato", codigosSinLogo);
+
+    const mapaLogos = {};
+    (data || []).forEach(c => { mapaLogos[c.codigo_contrato] = c.logo_cliente_url || ""; });
+    colaQRsPersonalizados.forEach(item => {
+      if (!item.logoCliente && mapaLogos[item.codContrato]) {
+        item.logoCliente = mapaLogos[item.codContrato];
+      }
+    });
+  }
+
+  abrirVentanaImpresionEtiquetasQR(colaQRsPersonalizados, "Selección Personalizada");
+}
+
 async function imprimirPlanchaEtiquetasQR(filtroIndividual = null) {
   const sel = document.getElementById("selContratoActivo");
   const opt = sel.options[sel.selectedIndex];
@@ -1268,7 +1491,6 @@ async function imprimirPlanchaEtiquetasQR(filtroIndividual = null) {
   const contratoObj = listaContratosUsuario.find(c => c.codigo_contrato === codContrato);
   let logoCliente = contratoObj?.logo_cliente_url || "";
 
-  // Respaldo directo a BD por si obtenerContratosAutorizados no trajo logo_cliente_url
   if (!logoCliente && navigator.onLine) {
     const { data: cData } = await supabase
       .from("trazabilidad_contratos")
@@ -1278,44 +1500,58 @@ async function imprimirPlanchaEtiquetasQR(filtroIndividual = null) {
     if (cData?.logo_cliente_url) logoCliente = cData.logo_cliente_url;
   }
 
-  const logoCleanings = "https://drive.google.com/thumbnail?id=14SqUGvm7kp9-WbKZI85KwjSr-JCUUoXO&sz=w300";
   const pisos = esIndividual ? [filtroIndividual.piso] : Object.keys(mapaCatalogoContratoActual);
-
   if (pisos.length === 0) {
     alert("Este contrato aún no tiene áreas registradas.");
     return;
   }
 
-  const urlBaseRaiz = obtenerUrlRaizERP();
-  let tarjetasHTML = "";
-
+  const listaEtiquetas = [];
   pisos.forEach(piso => {
     const areasPiso = esIndividual
       ? [{ area: filtroIndividual.area }]
       : (mapaCatalogoContratoActual[piso] || []);
 
     areasPiso.forEach(item => {
-      const datosQR = generarDatosQRPuerta(urlBaseRaiz, codContrato, piso, item.area);
-      tarjetasHTML += `
-        <div class="card-qr">
-          <div class="card-qr-top">
-            <div class="logo-slot left">
-              ${logoCliente ? `<img src="${logoCliente}" alt="Logo Cliente" class="logo-esquina">` : ""}
-            </div>
-            <div class="titulos-centro">
-              <div class="cliente">${nombreCliente}</div>
-              <div class="piso">${piso}</div>
-            </div>
-            <div class="logo-slot right">
-              <img src="${logoCleanings}" alt="Cleanings" class="logo-esquina">
-            </div>
-          </div>
-          <div class="area">${item.area}</div>
-          <img src="${datosQR.qrImgUrl}" alt="QR" class="img-qr">
-          <div class="pie">CONTROL DE LIMPIEZA Y BIOSEGURIDAD — CLEANINGS ECUADOR</div>
-        </div>
-      `;
+      listaEtiquetas.push({
+        codContrato,
+        nombreCliente,
+        logoCliente,
+        piso,
+        area: item.area
+      });
     });
+  });
+
+  abrirVentanaImpresionEtiquetasQR(listaEtiquetas, nombreCliente);
+}
+
+function abrirVentanaImpresionEtiquetasQR(listaEtiquetas, tituloDocumento) {
+  const logoCleanings = "https://drive.google.com/thumbnail?id=14SqUGvm7kp9-WbKZI85KwjSr-JCUUoXO&sz=w300";
+  const urlBaseRaiz = obtenerUrlRaizERP();
+  let tarjetasHTML = "";
+
+  listaEtiquetas.forEach(item => {
+    const datosQR = generarDatosQRPuerta(urlBaseRaiz, item.codContrato, item.piso, item.area);
+    tarjetasHTML += `
+      <div class="card-qr">
+        <div class="card-qr-top">
+          <div class="logo-slot left">
+            ${item.logoCliente ? `<img src="${item.logoCliente}" alt="Logo Cliente" class="logo-esquina">` : ""}
+          </div>
+          <div class="titulos-centro">
+            <div class="cliente">${item.nombreCliente}</div>
+            <div class="piso">${item.piso}</div>
+          </div>
+          <div class="logo-slot right">
+            <img src="${logoCleanings}" alt="Cleanings" class="logo-esquina">
+          </div>
+        </div>
+        <div class="area">${item.area}</div>
+        <img src="${datosQR.qrImgUrl}" alt="QR" class="img-qr">
+        <div class="pie">CONTROL DE LIMPIEZA Y BIOSEGURIDAD — CLEANINGS ECUADOR</div>
+      </div>
+    `;
   });
 
   const ventana = window.open("", "_blank");
@@ -1324,24 +1560,43 @@ async function imprimirPlanchaEtiquetasQR(filtroIndividual = null) {
     <html lang="es">
     <head>
       <meta charset="UTF-8">
-      <title>Etiquetas QR - ${nombreCliente}</title>
+      <title>Etiquetas QR - ${tituloDocumento}</title>
       <style>
-        body { font-family: Arial, sans-serif; margin: 15px; background: #fff; }
+        @page { size: A4 portrait; margin: 6mm; }
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; margin: 0; padding: 10px; background: #fff; }
         .no-print { margin-bottom: 15px; text-align: right; }
-        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-        .card-qr { border: 2px solid #0f172a; border-radius: 10px; padding: 10px 12px; text-align: center; page-break-inside: avoid; }
-        .card-qr-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 48px; margin-bottom: 4px; }
-        .logo-slot { width: 80px; display: flex; align-items: center; }
+        .grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+          width: 100%;
+          max-width: 189mm;
+          margin: 0 auto;
+        }
+        .card-qr {
+          border: 2px solid #0f172a;
+          border-radius: 10px;
+          padding: 10px 8px;
+          text-align: center;
+          break-inside: avoid;
+          page-break-inside: avoid;
+        }
+        .card-qr-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 48px; margin-bottom: 4px; }
+        .logo-slot { width: 60px; flex-shrink: 0; display: flex; align-items: center; }
         .logo-slot.left { justify-content: flex-start; }
         .logo-slot.right { justify-content: flex-end; }
-        .logo-esquina { max-height: 46px; max-width: 78px; width: auto; height: auto; object-fit: contain; }
-        .titulos-centro { flex: 1; text-align: center; }
-        .cliente { font-size: 10.5px; font-weight: bold; color: #0284c7; text-transform: uppercase; line-height: 1.15; }
-        .piso { font-size: 11px; font-weight: bold; color: #475569; margin-top: 2px; }
-        .area { font-size: 13.5px; font-weight: 900; color: #0f172a; margin: 2px 0 8px 0; }
+        .logo-esquina { max-height: 46px; max-width: 60px; width: auto; height: auto; object-fit: contain; }
+        .titulos-centro { flex: 1; min-width: 0; text-align: center; }
+        .cliente { font-size: 10.5px; font-weight: bold; color: #0284c7; text-transform: uppercase; line-height: 1.15; overflow-wrap: break-word; }
+        .piso { font-size: 11px; font-weight: bold; color: #475569; margin-top: 2px; overflow-wrap: break-word; }
+        .area { font-size: 13.5px; font-weight: 900; color: #0f172a; margin: 2px 0 8px 0; overflow-wrap: break-word; }
         .card-qr img.img-qr { width: 165px; height: 165px; object-fit: contain; }
         .pie { font-size: 8.5px; font-weight: bold; color: #64748b; margin-top: 6px; letter-spacing: 0.4px; }
-        @media print { .no-print { display: none; } }
+        @media print {
+          body { padding: 0; }
+          .no-print { display: none; }
+        }
       </style>
     </head>
     <body>
