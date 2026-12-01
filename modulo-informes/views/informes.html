@@ -66,10 +66,25 @@
         <div class="panel-blanco mb-3">
           <div class="row g-2 align-items-end">
             <div class="col-12 col-md-4">
-              <label class="form-label small fw-bold text-primary m-0">🏢 Contrato / Cliente *</label>
-              <select class="form-select form-select-sm fw-bold border-primary" id="infSelContrato">
-                <option value="">Cargando contratos...</option>
-              </select>
+              <label class="form-label small fw-bold text-primary m-0">🏢 Contrato(s) / Cliente(s) *</label>
+              <div class="dropdown">
+                <button
+                  class="btn btn-sm btn-white border border-primary text-start w-100 fw-bold dropdown-toggle text-truncate bg-white"
+                  type="button"
+                  id="btnDropdownContratos"
+                  data-bs-toggle="dropdown"
+                  data-bs-auto-close="outside"
+                  aria-expanded="false">
+                  Cargando contratos...
+                </button>
+                <div class="dropdown-menu w-100 p-2 shadow" style="max-height: 290px; overflow-y: auto;">
+                  <div class="d-flex justify-content-between gap-1 mb-2 pb-1 border-bottom">
+                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" style="font-size:.72rem;" id="btnSelTodosContratos">✓ Todos</button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 fw-bold" style="font-size:.72rem;" id="btnLimpiarContratos">✗ Ninguno</button>
+                  </div>
+                  <div id="infListaContratosCheck"></div>
+                </div>
+              </div>
             </div>
             <div class="col-6 col-md-2">
               <label class="form-label small fw-bold text-primary m-0">📅 Mes de Análisis *</label>

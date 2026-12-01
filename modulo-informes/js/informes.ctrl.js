@@ -59,7 +59,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.location.href = "../../index.html";
   });
 
-  document.getElementById("infSelContrato").addEventListener("change", cargarDatosMensuales);
+  document.getElementById("btnSelTodosContratos").addEventListener("click", () => {
+    document.querySelectorAll(".chk-contrato-inf").forEach(cb => { cb.checked = true; });
+    actualizarTextoBotonContratos();
+    cargarDatosMensuales();
+  });
+  document.getElementById("btnLimpiarContratos").addEventListener("click", () => {
+    document.querySelectorAll(".chk-contrato-inf").forEach(cb => { cb.checked = false; });
+    actualizarTextoBotonContratos();
+  });
   document.getElementById("infSelMes").addEventListener("change", cargarDatosMensuales);
   document.getElementById("btnCargarInforme").addEventListener("click", cargarDatosMensuales);
 
@@ -104,8 +112,39 @@ function nombreSupervisorLimpio(revRaw) {
   return txt.split("\n")[0].trim().toUpperCase();
 }
 
+function obtenerContratosSeleccionados() {
+  const ids = Array.from(document.querySelectorAll(".chk-contrato-inf:checked")).map(cb => cb.value);
+  return listaContratos.filter(c => ids.includes(String(c.id)));
+}
+
+function obtenerMapaContratos() {
+  const mapa = {};
+  listaContratos.forEach(c => { mapa[String(c.id)] = c; });
+  return mapa;
+}
+
+function obtenerTituloContratos(contratosSel) {
+  if (!contratosSel.length) return "SIN CONTRATO";
+  if (contratosSel.length === 1) return contratosSel[0].nombre_cliente;
+  return `CONSOLIDADO (${contratosSel.length} CONTRATOS): ${contratosSel.map(c => c.nombre_cliente).join(" / ")}`;
+}
+
+function obtenerCodigoArchivoContratos(contratosSel) {
+  if (contratosSel.length === 1) return contratosSel[0].codigo_contrato;
+  return `CONSOLIDADO_${contratosSel.length}_CONTRATOS`;
+}
+
+function actualizarTextoBotonContratos() {
+  const btn = document.getElementById("btnDropdownContratos");
+  const sel = obtenerContratosSeleccionados();
+  if (!btn) return;
+  if (sel.length === 0) btn.innerText = "Seleccione al menos un contrato...";
+  else if (sel.length === 1) btn.innerText = `${sel[0].nombre_cliente} [${sel[0].codigo_contrato}]`;
+  else btn.innerText = `✅ ${sel.length} contratos seleccionados`;
+}
+
 async function cargarContratos() {
-  const sel = document.getElementById("infSelContrato");
+  const cont = document.getElementById("infListaContratosCheck");
   const { data, error } = await supabase
     .from("trazabilidad_contratos")
     .select("*")
@@ -114,28 +153,47 @@ async function cargarContratos() {
 
   if (error) return alert("Error al cargar contratos: " + error.message);
   listaContratos = data || [];
-  sel.innerHTML = "";
-  listaContratos.forEach(c => sel.appendChild(new Option(`${c.nombre_cliente} [${c.codigo_contrato}]`, c.id)));
+  cont.innerHTML = "";
+
+  listaContratos.forEach((c, idx) => {
+    const idCheck = `chkCont_${c.id}`;
+    const div = document.createElement("div");
+    div.className = "form-check mb-1";
+    div.innerHTML = `
+      <input class="form-check-input chk-contrato-inf" type="checkbox" value="${c.id}" id="${idCheck}" ${idx === 0 ? "checked" : ""}>
+      <label class="form-check-label small fw-semibold" for="${idCheck}" style="cursor:pointer;">
+        ${c.nombre_cliente} <span class="text-muted">[${c.codigo_contrato}]</span>
+      </label>
+    `;
+    div.querySelector("input").addEventListener("change", () => {
+      actualizarTextoBotonContratos();
+      cargarDatosMensuales();
+    });
+    cont.appendChild(div);
+  });
+
+  actualizarTextoBotonContratos();
   if (listaContratos.length > 0) await cargarDatosMensuales();
 }
 
 async function cargarDatosMensuales() {
-  const contratoId = document.getElementById("infSelContrato").value;
+  const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
-  if (!contratoId || !mesISO) return;
+  if (contratosSel.length === 0 || !mesISO) return;
 
+  const ids = contratosSel.map(c => c.id);
   const [anio, mes] = mesISO.split("-").map(Number);
   const ultimoDia = new Date(anio, mes, 0).getDate();
   const fInicio = `${mesISO}-01`;
   const fFin = `${mesISO}-${String(ultimoDia).padStart(2, "0")}`;
 
   const [resAreas, resLimp, resAtp] = await Promise.all([
-    supabase.from("trazabilidad_areas").select("*").eq("contrato_id", contratoId).eq("activo", true)
+    supabase.from("trazabilidad_areas").select("*").in("contrato_id", ids).eq("activo", true)
       .order("piso", { ascending: true }).order("nombre_area", { ascending: true }),
-    supabase.from("trazabilidad_registros_limpieza").select("*").eq("contrato_id", contratoId)
+    supabase.from("trazabilidad_registros_limpieza").select("*").in("contrato_id", ids)
       .gte("fecha_registro", fInicio).lte("fecha_registro", fFin)
       .order("fecha_registro", { ascending: true }).order("hora_registro", { ascending: true }),
-    supabase.from("trazabilidad_registros_atp").select("*").eq("contrato_id", contratoId)
+    supabase.from("trazabilidad_registros_atp").select("*").in("contrato_id", ids)
       .gte("fecha_registro", fInicio).lte("fecha_registro", fFin)
       .order("fecha_registro", { ascending: false }).order("hora_registro", { ascending: false })
   ]);
@@ -167,7 +225,7 @@ function calcularYMostrarKPIs() {
 
   registrosMesActual.forEach(r => {
     const tipo = (r.tipo_limpieza || "Concurrente").toUpperCase();
-    const keyArea = `${r.piso}||${r.nombre_area}`;
+    const keyArea = `${r.contrato_id}||${r.piso}||${r.nombre_area}`;
     if (tipo.includes("TERMINAL")) { terminales++; areasConDT.add(keyArea); } else { concurrentes++; }
     if (nombreSupervisorLimpio(r.revisado_por_nombre)) firmados++;
     areasConRegistro.add(keyArea);
@@ -214,12 +272,18 @@ function poblarFiltrosVistaArea() {
 function poblarComboAreasVista() {
   const pisoSel = document.getElementById("infFiltroPiso").value;
   const selArea = document.getElementById("infFiltroArea");
+  const mapaC = obtenerMapaContratos();
+  const multi = obtenerContratosSeleccionados().length > 1;
   const filtradas = pisoSel ? areasContratoActual.filter(a => a.piso === pisoSel) : areasContratoActual;
+
   selArea.innerHTML = '<option value="">Seleccione un área...</option>';
-  filtradas.forEach(a => selArea.appendChild(new Option(`${a.piso} — ${a.nombre_area}`, `${a.piso}||${a.nombre_area}`)));
+  filtradas.forEach(a => {
+    const pref = multi ? `[${mapaC[String(a.contrato_id)]?.codigo_contrato || ""}] ` : "";
+    selArea.appendChild(new Option(`${pref}${a.piso} — ${a.nombre_area}`, `${a.contrato_id}||${a.piso}||${a.nombre_area}`));
+  });
 
   if (filtradas.length > 0) {
-    selArea.value = `${filtradas[0].piso}||${filtradas[0].nombre_area}`;
+    selArea.value = `${filtradas[0].contrato_id}||${filtradas[0].piso}||${filtradas[0].nombre_area}`;
     renderizarTablaAreaIndividual();
   } else {
     document.getElementById("theadVistaArea").innerHTML = "";
@@ -233,10 +297,10 @@ function renderizarTablaAreaIndividual() {
   const tbody = document.getElementById("tbodyVistaArea");
   if (!val) return;
 
-  const [piso, nombreArea] = val.split("||");
-  const areaObj = areasContratoActual.find(a => a.piso === piso && a.nombre_area === nombreArea);
+  const [contratoId, piso, nombreArea] = val.split("||");
+  const areaObj = areasContratoActual.find(a => String(a.contrato_id) === contratoId && a.piso === piso && a.nombre_area === nombreArea);
   const cols = COLUMNAS_MODELO[normalizarModelo(areaObj?.modelo_area)] || COLUMNAS_MODELO.SEMICRITICA;
-  const regs = registrosMesActual.filter(r => r.piso === piso && r.nombre_area === nombreArea);
+  const regs = registrosMesActual.filter(r => String(r.contrato_id) === contratoId && r.piso === piso && r.nombre_area === nombreArea);
   const headers = ["FECHA", "HORA", "TIPO", ...cols.map(c => c.label), "AUXILIAR", "REVISADO POR", "OBSERVACIONES"];
   thead.innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>`;
 
@@ -466,9 +530,10 @@ function renderizarTablaHisopadosAtp() {
 }
 
 function exportarExcelAtpMes() {
-  const contrato = listaContratos.find(c => c.id === document.getElementById("infSelContrato").value);
+  const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
-  if (!contrato || registrosAtpMesActual.length === 0) return alert("No hay hisopados ATP para exportar.");
+  if (contratosSel.length === 0 || registrosAtpMesActual.length === 0) return alert("No hay hisopados ATP para exportar.");
+  const contrato = { nombre_cliente: obtenerTituloContratos(contratosSel), codigo_contrato: obtenerCodigoArchivoContratos(contratosSel) };
 
   const aoa = [
     ["CONTROL MICROBIOLÓGICO Y LUMINOMETRÍA ATP (CL-OP-0031)"],
@@ -538,9 +603,13 @@ function renderizarPreviewFotosLocales() {
 }
 
 function emitirInformeGerencialPDF() {
-  const contrato = listaContratos.find(c => c.id === document.getElementById("infSelContrato").value);
+  const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
-  if (!contrato) return alert("Seleccione un contrato primero.");
+  if (contratosSel.length === 0) return alert("Seleccione al menos un contrato primero.");
+  const contrato = {
+    nombre_cliente: obtenerTituloContratos(contratosSel),
+    codigo_contrato: contratosSel.map(c => c.codigo_contrato).join(", ")
+  };
 
   const incLimp = document.getElementById("chkInfLimpiezas").checked;
   const incTerm = document.getElementById("chkInfTerminales").checked;
@@ -552,7 +621,7 @@ function emitirInformeGerencialPDF() {
   const totalLimp = registrosMesActual.length;
   const term = registrosMesActual.filter(r => (r.tipo_limpieza || "").toUpperCase().includes("TERMINAL")).length;
   const conc = totalLimp - term;
-  const areasConDT = new Set(registrosMesActual.filter(r => (r.tipo_limpieza || "").toUpperCase().includes("TERMINAL")).map(r => `${r.piso}||${r.nombre_area}`)).size;
+  const areasConDT = new Set(registrosMesActual.filter(r => (r.tipo_limpieza || "").toUpperCase().includes("TERMINAL")).map(r => `${r.contrato_id}||${r.piso}||${r.nombre_area}`)).size;
   const totalAtp = registrosAtpMesActual.length;
   const atpOk = registrosAtpMesActual.filter(h => (h.estado || "").toUpperCase() === "APROBADO").length;
   const atpFail = totalAtp - atpOk;
@@ -622,78 +691,109 @@ function emitirInformeGerencialPDF() {
     bloquesDinamicos += `<div class="sec"><h6>${numSec++}. EVIDENCIA FOTOGRÁFICA DE GESTIÓN OPERATIVA:</h6><div class="fotos-grid">${fotosLocHTML}</div></div>`;
   }
 
+const logoUrlAbsoluta = `${window.location.origin}/img/sello-cleanings.jpg`;
   const w = window.open("", "_blank");
-  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Informe CL-OP-0045 - ${contrato.nombre_cliente}</title>
+  if (!w) {
+    alert("⚠️ Tu navegador bloqueó la ventana del informe. Permite las ventanas emergentes (pop-ups) para emitir el PDF.");
+    return;
+  }
+
+  w.document.write(`<!DOCTYPE html><html lang="es"><head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informe CL-OP-0045 - ${contrato.nombre_cliente}</title>
     <style>
-      @page { size: A4 portrait; margin: 10mm; }
+      @page { size: A4 portrait; margin: 14mm; }
       * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-      body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; padding: 12px; font-size: 11px; }
-      .no-print { text-align: right; margin-bottom: 10px; }
-      table.tbl { width: 100%; border-collapse: collapse; margin-top: 4px; }
-      table.tbl th, table.tbl td { border: 1px solid #334155; padding: 4px 5px; text-align: center; font-size: 9.5px; }
+      body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; padding: 10px; font-size: 10.5px; background: #e2e8f0; }
+      .hoja-informe { width: 100%; max-width: 190mm; margin: 0 auto; background: #fff; padding: 12px; border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+      .no-print { max-width: 190mm; margin: 0 auto 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .btn-imp { padding: 10px 18px; background: #0f172a; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px; }
+      .btn-cerrar { padding: 10px 14px; background: #64748b; color: #fff; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 13px; }
+      table.tbl { width: 100%; border-collapse: collapse; margin-top: 4px; table-layout: fixed; }
+      table.tbl th, table.tbl td { border: 1px solid #334155; padding: 4px 4px; text-align: center; font-size: 9px; word-wrap: break-word; overflow-wrap: break-word; }
       table.tbl th { background: #0f172a; color: #fff; }
+      table.tbl tr { page-break-inside: avoid; break-inside: avoid; }
       .sec { margin-bottom: 10px; }
-      .sec h6 { margin: 0 0 4px; font-size: 11px; font-weight: 800; color: #0f172a; text-transform: uppercase; }
-      .box-gris { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 9px; font-size: 10px; line-height: 1.4; }
+      .sec h6 { margin: 0 0 4px; font-size: 10.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; page-break-after: avoid; break-after: avoid; }
+      .box-gris { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 9px; font-size: 9.8px; line-height: 1.4; word-wrap: break-word; }
       .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-      .kpi-box { border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 6px; padding: 7px 10px; background: #fff; }
+      .kpi-box { border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 6px; padding: 7px 10px; background: #fff; page-break-inside: avoid; break-inside: avoid; }
       .border-amber { border-left-color: #f59e0b; } .border-green { border-left-color: #16a34a; } .border-red { border-left-color: #dc2626; }
-      .kt { font-size: 9px; font-weight: 800; color: #64748b; } .kv { font-size: 18px; font-weight: 900; } .ks { font-size: 9px; color: #475569; }
+      .kt { font-size: 8.5px; font-weight: 800; color: #64748b; } .kv { font-size: 17px; font-weight: 900; } .ks { font-size: 8.5px; color: #475569; }
       .fotos-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
-      .foto-item { border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px; text-align: center; page-break-inside: avoid; }
-      .foto-item img { width: 100%; height: 155px; object-fit: cover; border-radius: 4px; }
-      .foto-pie { font-size: 9px; font-weight: 700; margin-top: 4px; color: #334155; }
+      .foto-item { border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px; text-align: center; background: #fff; page-break-inside: avoid; break-inside: avoid; }
+      .foto-item img { width: 100%; height: 215px; object-fit: contain; background: #f8fafc; border-radius: 4px; display: block; }
+      .foto-pie { font-size: 8.5px; font-weight: 700; margin-top: 4px; color: #334155; word-wrap: break-word; }
       .mb6 { margin-bottom: 6px; } .mt6 { margin-top: 6px; }
-      .firmas { width: 100%; border-collapse: collapse; margin-top: 18px; page-break-inside: avoid; }
+      .firmas { width: 100%; border-collapse: collapse; margin-top: 16px; page-break-inside: avoid; break-inside: avoid; }
       .firmas th, .firmas td { border: 1.5px solid #0f172a; text-align: center; padding: 5px; width: 50%; }
-      .firmas th { background: #e2e8f0; font-size: 10px; }
-      @media print { .no-print { display: none; } body { padding: 0; } }
+      .firmas th { background: #e2e8f0; font-size: 9.5px; }
+      @media screen and (max-width: 640px) {
+        body { padding: 6px; }
+        .hoja-informe { padding: 8px; }
+        .fotos-grid { grid-template-columns: 1fr; }
+        .foto-item img { height: auto; max-height: 320px; }
+        .btn-imp, .btn-cerrar { width: 100%; }
+      }
+      @media print {
+     body { background: #fff; padding: 0; margin: 0; }
+     .no-print { display: none !important; }
+     .hoja-informe { max-width: 100%; width: 100%; padding: 4mm 8mm; margin: 0; box-shadow: none; border-radius: 0; }
+     .fotos-grid { grid-template-columns: repeat(2, 1fr) !important; }
+     .foto-item img { height: 215px !important; }
+   }
     </style></head><body>
-    <div class="no-print"><button onclick="window.print()" style="padding:8px 18px;background:#0f172a;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button></div>
+    <div class="no-print">
+      <button class="btn-imp" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+      <button class="btn-cerrar" onclick="window.close()">✖ Cerrar Vista</button>
+    </div>
 
-    <table style="width:100%;border-collapse:collapse;border:1.5px solid #0f172a;margin-bottom:8px;">
-      <tr>
-        <td style="width:24%;text-align:center;border:1px solid #0f172a;padding:5px;">
-          <img src="https://drive.google.com/thumbnail?id=14SqUGvm7kp9-WbKZI85KwjSr-JCUUoXO&sz=w500" style="max-width:120px;max-height:52px;object-fit:contain;">
-        </td>
-        <td style="width:52%;text-align:center;border:1px solid #0f172a;padding:5px;">
-          <div style="font-size:13px;font-weight:900;">INFORME DE TRABAJO</div>
-          <div style="font-size:10.5px;font-weight:800;color:#0284c7;">SISTEMA DE GESTIÓN DE CALIDAD-BIOSEGURIDAD Y CONTROL DE IAAS</div>
-          <div style="font-size:9.5px;font-weight:700;color:#475569;">PROYECTO: "${contrato.nombre_cliente.toUpperCase()}"</div>
-        </td>
-        <td style="width:24%;border:1px solid #0f172a;padding:5px 7px;font-size:9px;line-height:1.45;">
-          <div><strong>CÓDIGO:</strong> CL-OP-0045</div><div><strong>REVISIÓN:</strong> 01 | <strong>VERSIÓN:</strong> 00</div><div><strong>FECHA:</strong> ${fechaEmision}</div>
-        </td>
-      </tr>
-    </table>
-
-    <table class="tbl mb6">
-      <tr><td style="width:20%;background:#f1f5f9;"><strong>CLIENTE / SEDE:</strong></td><td colspan="3" style="text-align:left;"><strong>${contrato.nombre_cliente.toUpperCase()} (${contrato.codigo_contrato})</strong></td></tr>
-      <tr><td style="background:#f1f5f9;"><strong>PERIODO EVALUADO:</strong></td><td><strong>${mesISO}</strong></td><td style="background:#f1f5f9;"><strong>RESPONSABLE TÉCNICO:</strong></td><td>ING. HENRY AZOGUE P. (OPERACIONES, CALIDAD Y SST)</td></tr>
-    </table>
-
-    <div class="sec"><div class="box-gris"><strong>1. RESUMEN EJECUTIVO Y ALCANCE:</strong><br>Evaluación técnica y operativa de los servicios de saneamiento e higiene ejecutados por <strong>CLEANINGS ECUADOR</strong> en las instalaciones de <strong>${contrato.nombre_cliente.toUpperCase()}</strong> durante el periodo <strong>${mesISO}</strong>.</div></div>
-    <div class="sec"><div class="box-gris"><strong>2. MARCO LEGAL:</strong> Bioseguridad para los establecimientos de salud pública del Ecuador (2016) y normativa técnica de evaluación ATP en superficies hospitalarias.</div></div>
-
-    ${bloquesDinamicos}
-
-    <div class="sec"><div class="box-gris"><strong>${numSec}. PLAN DE ACCIÓN Y MEJORA CONTINUA:</strong><br>
-      • Capacitación operativa trimestral en técnicas mecánicas de arrastre y tiempos de contacto de desinfectantes.<br>
-      • Monitoreo continuo con luminometría ATP y verificación de rutas de supervisión en campo.${obsExtra ? `<br>• <strong>Observación Gerencial:</strong> ${obsExtra}` : ""}
-    </div></div>
-
-    <div style="text-align:center;font-weight:800;color:#0284c7;margin:10px 0;">"Somos tu aliado de confianza en la limpieza hospitalaria"</div>
-
-    <table class="firmas">
-      <thead><tr><th>REALIZADO POR:</th><th>REVISADO POR:</th></tr></thead>
-      <tbody>
-        <tr><td style="height:55px;"></td><td style="height:55px;"></td></tr>
-        <tr style="font-size:9.5px;">
-          <td><strong>ING. HENRY AZOGUE P.</strong><br>Coordinador de Operaciones, Calidad y SST<br><strong>CLEANINGS ECUADOR</strong></td>
-          <td><strong>ING. MARIA FERNANDA SANCHEZ</strong><br>Gerente Comercial<br><strong>CLEANINGS ECUADOR</strong></td>
+    <div class="hoja-informe">
+      <table style="width:100%;border-collapse:collapse;border:1.5px solid #0f172a;margin-bottom:8px;table-layout:fixed;">
+        <tr>
+          <td style="width:22%;text-align:center;border:1px solid #0f172a;padding:5px;">
+            <img src="${logoUrlAbsoluta}" style="max-width:100%;max-height:50px;object-fit:contain;">
+          </td>
+          <td style="width:54%;text-align:center;border:1px solid #0f172a;padding:5px;word-wrap:break-word;">
+            <div style="font-size:12.5px;font-weight:900;">INFORME DE TRABAJO</div>
+            <div style="font-size:9.5px;font-weight:800;color:#0284c7;">SISTEMA DE GESTIÓN DE CALIDAD-BIOSEGURIDAD Y CONTROL DE IAAS</div>
+            <div style="font-size:8.5px;font-weight:700;color:#475569;">PROYECTO: "${contrato.nombre_cliente.toUpperCase()}"</div>
+          </td>
+          <td style="width:24%;border:1px solid #0f172a;padding:5px 6px;font-size:8.5px;line-height:1.45;">
+            <div><strong>CÓDIGO:</strong> CL-OP-0045</div><div><strong>REVISIÓN:</strong> 01 | <strong>VERSIÓN:</strong> 00</div><div><strong>FECHA:</strong> ${fechaEmision}</div>
+          </td>
         </tr>
-      </tbody>
-    </table>
+      </table>
+
+      <table class="tbl mb6">
+        <tr><td style="width:22%;background:#f1f5f9;"><strong>CLIENTE / SEDE:</strong></td><td colspan="3" style="text-align:left;"><strong>${contrato.nombre_cliente.toUpperCase()} (${contrato.codigo_contrato})</strong></td></tr>
+        <tr><td style="background:#f1f5f9;"><strong>PERIODO EVALUADO:</strong></td><td><strong>${mesISO}</strong></td><td style="background:#f1f5f9;"><strong>RESPONSABLE TÉCNICO:</strong></td><td>ING. HENRY AZOGUE P. (OPERACIONES, CALIDAD Y SST)</td></tr>
+      </table>
+
+      <div class="sec"><div class="box-gris"><strong>1. RESUMEN EJECUTIVO Y ALCANCE:</strong><br>Evaluación técnica y operativa de los servicios de saneamiento e higiene ejecutados por <strong>CLEANINGS ECUADOR</strong> en las instalaciones de <strong>${contrato.nombre_cliente.toUpperCase()}</strong> durante el periodo <strong>${mesISO}</strong>.</div></div>
+      <div class="sec"><div class="box-gris"><strong>2. MARCO LEGAL:</strong> Bioseguridad para los establecimientos de salud pública del Ecuador (2016) y normativa técnica de evaluación ATP en superficies hospitalarias.</div></div>
+
+      ${bloquesDinamicos}
+
+      <div class="sec"><div class="box-gris"><strong>${numSec}. PLAN DE ACCIÓN Y MEJORA CONTINUA:</strong><br>
+        • Capacitación operativa trimestral en técnicas mecánicas de arrastre y tiempos de contacto de desinfectantes.<br>
+        • Monitoreo continuo con luminometría ATP y verificación de rutas de supervisión en campo.${obsExtra ? `<br>• <strong>Observación Gerencial:</strong> ${obsExtra}` : ""}
+      </div></div>
+
+      <div style="text-align:center;font-weight:800;color:#0284c7;margin:10px 0;">"Somos tu aliado de confianza en la limpieza hospitalaria"</div>
+
+      <table class="firmas">
+        <thead><tr><th>REALIZADO POR:</th><th>REVISADO POR:</th></tr></thead>
+        <tbody>
+          <tr><td style="height:52px;"></td><td style="height:52px;"></td></tr>
+          <tr style="font-size:9px;">
+            <td><strong>ING. HENRY AZOGUE P.</strong><br>Coordinador de Operaciones, Calidad y SST<br><strong>CLEANINGS ECUADOR</strong></td>
+            <td><strong>ING. MARIA FERNANDA SANCHEZ</strong><br>Gerente Comercial<br><strong>CLEANINGS ECUADOR</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </body></html>`);
   w.document.close();
 }
@@ -701,10 +801,19 @@ function emitirInformeGerencialPDF() {
 // =====================================================================
 // EXPORTACIÓN MASIVA PDF (CL-OP-0030) Y EXCEL DE LIMPIEZAS
 // =====================================================================
+// =====================================================================
+// EXPORTACIÓN MASIVA PDF (CL-OP-0030) Y EXCEL DE LIMPIEZAS
+// =====================================================================
 function exportarPDFConsolidadoMes() {
-  const contrato = listaContratos.find(c => c.id === document.getElementById("infSelContrato").value);
+  const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
-  if (!contrato || areasContratoActual.length === 0) return alert("No hay áreas registradas para exportar.");
+  if (contratosSel.length === 0 || areasContratoActual.length === 0) return alert("No hay áreas registradas para exportar.");
+
+  const mapaC = obtenerMapaContratos();
+  const contrato = {
+    nombre_cliente: obtenerTituloContratos(contratosSel),
+    codigo_contrato: obtenerCodigoArchivoContratos(contratosSel)
+  };
 
   const ahora = new Date();
   const fechaImp = `${ahora.toLocaleDateString("es-EC")} ${ahora.toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}`;
@@ -712,7 +821,12 @@ function exportarPDFConsolidadoMes() {
 
   areasContratoActual.forEach(area => {
     const cols = COLUMNAS_MODELO[normalizarModelo(area.modelo_area)] || COLUMNAS_MODELO.SEMICRITICA;
-    const regs = registrosMesActual.filter(r => r.piso === area.piso && r.nombre_area === area.nombre_area);
+    const regs = registrosMesActual.filter(r =>
+      String(r.contrato_id) === String(area.contrato_id) &&
+      r.piso === area.piso &&
+      r.nombre_area === area.nombre_area
+    );
+    const nombreSede = (mapaC[String(area.contrato_id)]?.nombre_cliente || contrato.nombre_cliente).toUpperCase();
     const headers = ["FECHA", "HORA", "PISO", "ÁREA", "TIPO LIMPIEZA", ...cols.map(c => c.label), "AUXILIAR RESPONSABLE", "REVISADO POR", "OBSERVACIONES"];
 
     const filasHTML = regs.length === 0
@@ -729,13 +843,13 @@ function exportarPDFConsolidadoMes() {
     bloquesHTML += `<div class="pagina-area">
       <div class="print-header">
         <div class="print-top-bar"><div style="font-weight:900;font-size:15px;">CLEANINGS LIMPIEZA</div><h4>REGISTRO DE CONTROL DE LIMPIEZA Y DESINFECCIÓN</h4><div class="print-code">CÓDIGO: CL-OP-0030</div></div>
-        <div class="print-contrato">PROYECTO: ${contrato.nombre_cliente.toUpperCase()}</div>
+        <div class="print-contrato">PROYECTO: ${nombreSede}</div>
         <div class="print-meta-grid"><span><strong>PISO:</strong> ${area.piso}</span><span><strong>ÁREA:</strong> ${area.nombre_area}</span><span><strong>MES:</strong> ${mesISO}</span><span><strong>IMPRESIÓN:</strong> ${fechaImp}</span></div>
       </div>
       <table><thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${filasHTML}</tbody></table>
       <div class="print-firmas">
         <div class="print-firma-box"><div class="print-firma-linea"></div><strong>COORDINACIÓN DE OPERACIONES Y SST</strong><span>CLEANINGS ECUADOR</span></div>
-        <div class="print-firma-box"><div class="print-firma-linea"></div><strong>CONTROL DE CALIDAD</strong><span>${contrato.nombre_cliente.toUpperCase()}</span></div>
+        <div class="print-firma-box"><div class="print-firma-linea"></div><strong>CONTROL DE CALIDAD</strong><span>${nombreSede}</span></div>
       </div>
     </div>`;
   });
@@ -773,19 +887,32 @@ function exportarPDFConsolidadoMes() {
 }
 
 function exportarExcelConsolidadoMes() {
-  const contrato = listaContratos.find(c => c.id === document.getElementById("infSelContrato").value);
+  const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
-  if (!contrato || areasContratoActual.length === 0) return alert("No hay datos para exportar.");
+  if (contratosSel.length === 0 || areasContratoActual.length === 0) return alert("No hay datos para exportar.");
+
+  const mapaC = obtenerMapaContratos();
+  const contrato = {
+    nombre_cliente: obtenerTituloContratos(contratosSel),
+    codigo_contrato: obtenerCodigoArchivoContratos(contratosSel)
+  };
 
   const aoa = [
     ["REGISTRO CONSOLIDADO DE LIMPIEZA Y DESINFECCIÓN (CL-OP-0030)"],
-    [`CONTRATO: ${contrato.nombre_cliente}`, `CÓDIGO: ${contrato.codigo_contrato}`, `MES: ${mesISO}`], []
+    [`CONTRATO(S): ${contrato.nombre_cliente}`, `CÓDIGO: ${contrato.codigo_contrato}`, `MES: ${mesISO}`], []
   ];
+
   areasContratoActual.forEach(area => {
     const mod = normalizarModelo(area.modelo_area);
     const cols = COLUMNAS_MODELO[mod] || COLUMNAS_MODELO.SEMICRITICA;
-    const regs = registrosMesActual.filter(r => r.piso === area.piso && r.nombre_area === area.nombre_area);
-    aoa.push([`PISO: ${area.piso} | ÁREA: ${area.nombre_area} | MODELO: ${mod} | REGISTROS: ${regs.length}`]);
+    const regs = registrosMesActual.filter(r =>
+      String(r.contrato_id) === String(area.contrato_id) &&
+      r.piso === area.piso &&
+      r.nombre_area === area.nombre_area
+    );
+    const nombreSede = mapaC[String(area.contrato_id)]?.nombre_cliente || "";
+
+    aoa.push([`SEDE: ${nombreSede} | PISO: ${area.piso} | ÁREA: ${area.nombre_area} | MODELO: ${mod} | REGISTROS: ${regs.length}`]);
     aoa.push(["FECHA", "HORA", "PISO", "ÁREA", "TIPO LIMPIEZA", ...cols.map(c => c.label), "AUXILIAR RESPONSABLE", "REVISADO POR", "OBSERVACIONES"]);
     if (regs.length === 0) aoa.push(["Sin registros en el periodo seleccionado."]);
     else regs.forEach(r => {
@@ -798,6 +925,7 @@ function exportarExcelConsolidadoMes() {
     });
     aoa.push([]);
   });
+
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(aoa), "Consolidado_Limpieza");
   window.XLSX.writeFile(wb, `CL-OP-0030_${contrato.codigo_contrato}_${mesISO}.xlsx`);

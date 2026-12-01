@@ -281,7 +281,7 @@ function limpiarFotoLocal() {
  */
 async function buscarUltimoAuxiliarDelArea(contratoUUID, piso, area) {
   try {
-    const hoyISO = new Date().toISOString().split("T")[0];
+    const hoyISO = new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
     const { data } = await supabase
       .from("trazabilidad_registros_limpieza")
       .select("auxiliar_nombre")
@@ -360,8 +360,8 @@ async function enviarATP(e) {
     const auxiliarVinculado = await buscarUltimoAuxiliarDelArea(infoContrato.id, pisoVal, areaVal);
 
     const ahora = new Date();
-    const fechaISO = ahora.toISOString().split("T")[0];
-    const horaStr = ahora.toTimeString().split(" ")[0];
+    const fechaISO = ahora.toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
+    const horaStr = ahora.toLocaleTimeString("en-GB", { timeZone: "America/Guayaquil", hour12: false });
 
     // 3. Insertar registro en trazabilidad_registros_atp
     const { error } = await supabase
