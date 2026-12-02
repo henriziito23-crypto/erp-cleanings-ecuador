@@ -636,28 +636,33 @@ function emitirInformeGerencialPDF() {
   if (incLimp) tarjetasKPI.push(`<div class="kpi-box border-blue"><div class="kt">LIMPIEZAS EJECUTADAS</div><div class="kv">${totalLimp}</div><div class="ks">${conc} Conc. | ${term} Term.</div></div>`);
   if (incTerm) tarjetasKPI.push(`<div class="kpi-box border-amber"><div class="kt">DESINFECCIONES TERMINALES (DT)</div><div class="kv">${term}</div><div class="ks">${areasConDT} de ${areasContratoActual.length} áreas con DT</div></div>`);
   if (incAtp) {
-    tarjetasKPI.push(`<div class="kpi-box border-green"><div class="kt">CONFORMIDAD ATP</div><div class="kv">${pctOk}%</div><div class="ks">${atpOk} aprobados / ${totalAtp} total</div></div>`);
-    tarjetasKPI.push(`<div class="kpi-box border-red"><div class="kt">DESVIACIÓN ATP</div><div class="kv">${totalAtp > 0 ? 100 - pctOk : 0}%</div><div class="ks">${atpFail} re-limpiezas</div></div>`);
-  }
-
-  if (tarjetasKPI.length > 0) {
-    bloquesDinamicos += `<div class="sec"><h6>${numSec++}. INDICADORES DE MEDICIÓN OBJETIVA (KPIS):</h6><div class="kpi-grid">${tarjetasKPI.join("")}</div></div>`;
-  }
-
-  if (incAtp) {
+    const mapaC = obtenerMapaContratos();
     const filasAtp = totalAtp === 0
-      ? `<tr><td colspan="7">No se registraron hisopados ATP en ${mesISO}.</td></tr>`
-      : registrosAtpMesActual.map(h => `<tr>
-          <td>${formatearFechaLatam(h.fecha_registro)} ${(h.hora_registro || "").slice(0, 5)}</td>
-          <td>${h.piso || "-"}</td><td>${h.nombre_area || "-"}</td><td>${h.punto_muestreo || "-"}</td>
-          <td><strong>${h.rlu_medido ?? 0}</strong></td><td><strong>${h.estado || ""}</strong></td><td>${h.observaciones_accion || "Sin novedades"}</td>
-        </tr>`).join("");
+      ? `<tr><td colspan="8">No se registraron hisopados ATP en ${mesISO}.</td></tr>`
+      : registrosAtpMesActual.map(h => {
+          const nombreCont = mapaC[String(h.contrato_id)]?.nombre_cliente || "-";
+          const respCli = h.responsable_cliente || "No especificado";
+          return `<tr>
+            <td>${formatearFechaLatam(h.fecha_registro)} ${(h.hora_registro || "").slice(0, 5)}</td>
+            <td><strong>${nombreCont}</strong></td>
+            <td>${h.piso || "-"}</td>
+            <td>${h.nombre_area || "-"}</td>
+            <td>${h.punto_muestreo || "-"}</td>
+            <td><strong>${h.rlu_medido ?? 0}</strong></td>
+            <td><strong>${h.estado || ""}</strong></td>
+            <td><strong>${respCli}</strong></td>
+          </tr>`;
+        }).join("");
 
-    const fotosAtpHTML = registrosAtpMesActual.filter(h => h.foto_url && h.foto_url.startsWith("http")).map(h => `
+    const fotosAtpHTML = registrosAtpMesActual.filter(h => h.foto_url && h.foto_url.startsWith("http")).map(h => {
+      const nombreCont = mapaC[String(h.contrato_id)]?.nombre_cliente || "";
+      const respCli = h.responsable_cliente || "No especificado";
+      return `
       <div class="foto-item">
         <img src="${h.foto_url}" alt="ATP">
-        <div class="foto-pie">${h.nombre_area} — ${h.punto_muestreo} (${h.rlu_medido ?? 0} RLU · ${h.estado})</div>
-      </div>`).join("");
+        <div class="foto-pie">${nombreCont ? `${nombreCont} · ` : ""}${h.nombre_area} — ${h.punto_muestreo} (${h.rlu_medido ?? 0} RLU · ${h.estado})<br><span style="font-weight:600;color:#475569;">Responsable: ${respCli}</span></div>
+      </div>`;
+    }).join("");
 
     bloquesDinamicos += `
       <div class="sec">
@@ -669,7 +674,7 @@ function emitirInformeGerencialPDF() {
             <tr><td><strong>Fallo Crítico</strong></td><td>&gt; 25 RLU</td><td>&gt; 85 RLU</td><td>Acción correctiva inmediata.</td></tr>
           </tbody>
         </table>
-        <table class="tbl"><thead><tr><th>FECHA/HORA</th><th>PISO</th><th>ÁREA</th><th>PUNTO MUESTREADO</th><th>RLU</th><th>ESTADO</th><th>ACCIÓN CORRECTIVA</th></tr></thead><tbody>${filasAtp}</tbody></table>
+        <table class="tbl"><thead><tr><th>FECHA/HORA</th><th>CONTRATO / SEDE</th><th>PISO</th><th>ÁREA</th><th>PUNTO MUESTREADO</th><th>RLU</th><th>ESTADO</th><th>RESPONSABLE</th></tr></thead><tbody>${filasAtp}</tbody></table>
         ${fotosAtpHTML ? `<div class="mt6"><strong>Evidencia Fotográfica de Hisopados ATP:</strong><div class="fotos-grid">${fotosAtpHTML}</div></div>` : ""}
       </div>`;
   }
