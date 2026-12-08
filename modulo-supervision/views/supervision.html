@@ -157,7 +157,7 @@
                   <div class="fw-bold text-primary small mb-2">
                     👥 ASIGNAR PERSONAL DE NÓMINA AL SERVICIO EVENTUAL
                   </div>
-                  <<form id="formAsignarPersonalSrv" class="row g-2 align-items-end mb-3">
+                  <form id="formAsignarPersonalSrv" class="row g-2 align-items-end mb-3">
                     <div class="col-12 col-md-5">
                       <label class="form-label small fw-bold m-0">1. Auxiliar que va al Servicio (Celeste) *</label>
                       <select class="form-select form-select-sm fw-bold border-primary" id="selPersonalNominaSrv" required></select>
@@ -448,133 +448,442 @@
       </div>
 
       <!-- ================================================================= -->
-      <!-- PESTAÑA PRINCIPAL 2: CONTRATOS FIJOS (TU PANEL ACTUAL INTACTO)    -->
+      <!-- PESTAÑA PRINCIPAL 2: CONTRATOS FIJOS (5 SUBPESTAÑAS MODULARES)    -->
       <!-- ================================================================= -->
       <div class="tab-pane fade" id="tabMainContratosFijos">
-        <!-- Filtro de Contrato y Fecha Operativa -->
-        <div class="card-modulo p-3">
+
+        <!-- BARRA GLOBAL DE CONTRATO Y PERIODICIDAD (DIARIO / SEMANAL / MENSUAL) -->
+        <div class="card-modulo p-3 mb-3 no-print">
           <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-6">
+            <div class="col-12 col-md-4">
               <label class="form-label small fw-bold text-primary m-0">🏢 Contrato Fijo / Sede Supervisada:</label>
               <select class="form-select form-select-sm fw-bold border-primary" id="supContrato"></select>
             </div>
-            <div class="col-12 col-md-4">
-              <label class="form-label small fw-bold text-primary m-0">📅 Fecha Operativa:</label>
-              <input type="date" class="form-control form-control-sm fw-bold border-primary" id="supFecha">
+            <div class="col-6 col-md-2">
+              <label class="form-label small fw-bold text-primary m-0">📊 Periodicidad:</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="supPeriodoTipo">
+                <option value="SEMANAL" selected>Semanal</option>
+                <option value="DIARIO">Diario</option>
+                <option value="MENSUAL">Mensual</option>
+              </select>
             </div>
-            <div class="col-12 col-md-2">
-              <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" id="btnRefrescarSupervision">
+            <div class="col-6 col-md-3">
+              <label class="form-label small fw-bold text-primary m-0" id="lblSupFechaPeriodo">📅 Fecha / Semana de Referencia:</label>
+              <input type="date" class="form-control form-control-sm fw-bold border-primary" id="supFecha">
+              <input type="month" class="form-control form-control-sm fw-bold border-primary" id="supMes" style="display: none;">
+            </div>
+            <div class="col-12 col-md-3 d-flex gap-1">
+              <button type="button" class="btn btn-primary btn-sm flex-grow-1 fw-bold" id="btnRefrescarSupervision">
                 🔄 Actualizar
               </button>
+              <span class="badge bg-light text-dark border d-flex align-items-center px-2" id="lblRangoFechasSup" style="font-size: 0.72rem;">-</span>
             </div>
           </div>
         </div>
 
-        <!-- 1. MONITOR SEMÁFORO DE ASISTENCIA EN VIVO -->
-        <div class="card-modulo p-3">
-          <div class="fw-bold text-dark small mb-2">
-            🚦 1. MONITOR EN VIVO DE ASISTENCIA DEL PERSONAL (ROJO = AÚN NO TIMBRA / VERDE = YA TIMBRÓ CON FOTO TIMESTAMP)
-          </div>
-          <div class="table-responsive">
-            <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
-              <thead>
-                <tr>
-                  <th>AUXILIAR</th>
-                  <th>TURNO EN CALENDARIO</th>
-                  <th>HORARIO PREVISTO</th>
-                  <th>SEMÁFORO EN VIVO</th>
-                  <th>HORA ENTRADA</th>
-                  <th>HORA SALIDA</th>
-                  <th>FOTO TIMESTAMP</th>
-                </tr>
-              </thead>
-              <tbody id="tbodySemaforoSupervision"></tbody>
-            </table>
-          </div>
-        </div>
+        <!-- BARRA DE 5 SUBPESTAÑAS (ESCALABLE PARA FUTURAS SUBPESTAÑAS) -->
+        <ul class="nav nav-pills gap-1 mb-3 subtabs-eventuales flex-wrap no-print" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#subFijo1Semaforo" type="button">
+              1. Semáforo y Permisos
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#subFijo2CronogramaDT" type="button">
+              2. Cronograma DT
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#subFijo3Checklist" type="button">
+              3. Control Supervisión
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#subFijo4Novedades" type="button">
+              4. Novedades y Seguimiento
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#subFijo5Extras" type="button">
+              5. Trabajos Extras
+            </button>
+          </li>
+        </ul>
 
-        <div class="row g-3">
-          <!-- 2. REASIGNAR AUXILIAR A SERVICIO MANUAL -->
-          <div class="col-12 col-md-6">
-            <div class="card-modulo p-3 h-100">
-              <div class="fw-bold text-primary small mb-2">
-                🚀 2. REASIGNAR AUXILIAR DE CONTRATO FIJO A SERVICIO / COBERTURA
+        <div class="tab-content">
+
+          <!-- ============================================================= -->
+          <!-- SUBPESTAÑA 1: SEMÁFORO EN VIVO, COBERTURAS Y PERMISOS         -->
+          <!-- ============================================================= -->
+          <div class="tab-pane fade show active" id="subFijo1Semaforo">
+            <div class="card-modulo p-3 mb-3">
+              <div class="fw-bold text-dark small mb-2">
+                🚦 1. MONITOR EN VIVO DE ASISTENCIA DEL PERSONAL (ROJO = AÚN NO TIMBRA / VERDE = YA TIMBRÓ CON FOTO TIMESTAMP)
               </div>
-              <form id="formSupCrearServicio" class="row g-2">
-                <div class="col-4">
-                  <label class="form-label small fw-bold m-0">Código *</label>
-                  <input type="text" class="form-control form-control-sm text-uppercase fw-bold" id="supSrvCodigo" placeholder="SRV-CLE-001" required>
-                </div>
-                <div class="col-8">
-                  <label class="form-label small fw-bold m-0">Nombre del Servicio / Fin de Obra *</label>
-                  <input type="text" class="form-control form-control-sm text-uppercase" id="supSrvNombre" placeholder="FIN DE OBRA" required>
-                </div>
-                <div class="col-12">
-                  <label class="form-label small fw-bold text-info m-0">Auxiliar que sale de su punto (CELESTE en Calendario) *</label>
-                  <select class="form-select form-select-sm fw-bold border-info" id="supSrvAuxiliarSale" required></select>
-                </div>
-                <div class="col-12">
-                  <label class="form-label small fw-bold text-success m-0">Compañero que cubre en el punto (VERDE)</label>
-                  <select class="form-select form-select-sm fw-bold border-success" id="supSrvAuxiliarCubre">
-                    <option value="">-- Ninguno / No requiere cobertura --</option>
-                  </select>
-                </div>
-                <div class="col-12 mt-2">
-                  <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2">
-                    🚀 Actualizar Calendario de Nómina y Generar QR
-                  </button>
-                </div>
-              </form>
+              <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
+                  <thead>
+                    <tr>
+                      <th>AUXILIAR</th>
+                      <th>TURNO EN CALENDARIO</th>
+                      <th>HORARIO PREVISTO</th>
+                      <th>SEMÁFORO EN VIVO</th>
+                      <th>HORA ENTRADA</th>
+                      <th>HORA SALIDA</th>
+                      <th>FOTO TIMESTAMP</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodySemaforoSupervision"></tbody>
+                </table>
+              </div>
+            </div>
 
-              <div id="cajaQRSupServicio" class="text-center p-2 mt-3 border rounded bg-light" style="display: none;">
-                <div class="fw-bold text-primary small" id="lblQRSupTitulo">-</div>
-                <img id="imgQRSupServicio" src="" class="my-2 border p-1 bg-white rounded" style="max-width: 150px;">
-                <div>
-                  <a id="linkAbrirQRSupServicio" href="#" target="_blank" class="btn btn-sm btn-success fw-bold">📷 Abrir Reloj QR ↗</a>
+            <div class="row g-3">
+              <div class="col-12 col-md-6">
+                <div class="card-modulo p-3 h-100">
+                  <div class="fw-bold text-primary small mb-2">
+                    🚀 2. REASIGNAR AUXILIAR DE CONTRATO FIJO A SERVICIO / COBERTURA
+                  </div>
+                  <form id="formSupCrearServicio" class="row g-2">
+                    <div class="col-4">
+                      <label class="form-label small fw-bold m-0">Código *</label>
+                      <input type="text" class="form-control form-control-sm text-uppercase fw-bold" id="supSrvCodigo" placeholder="SRV-CLE-001" required>
+                    </div>
+                    <div class="col-8">
+                      <label class="form-label small fw-bold m-0">Nombre del Servicio / Fin de Obra *</label>
+                      <input type="text" class="form-control form-control-sm text-uppercase" id="supSrvNombre" placeholder="FIN DE OBRA" required>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold text-info m-0">Auxiliar que sale de su punto (CELESTE en Calendario) *</label>
+                      <select class="form-select form-select-sm fw-bold border-info" id="supSrvAuxiliarSale" required></select>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold text-success m-0">Compañero que cubre en el punto (VERDE)</label>
+                      <select class="form-select form-select-sm fw-bold border-success" id="supSrvAuxiliarCubre">
+                        <option value="">-- Ninguno / No requiere cobertura --</option>
+                      </select>
+                    </div>
+                    <div class="col-12 mt-2">
+                      <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2">
+                        🚀 Actualizar Calendario de Nómina y Generar QR
+                      </button>
+                    </div>
+                  </form>
+
+                  <div id="cajaQRSupServicio" class="text-center p-2 mt-3 border rounded bg-light" style="display: none;">
+                    <div class="fw-bold text-primary small" id="lblQRSupTitulo">-</div>
+                    <img id="imgQRSupServicio" src="" class="my-2 border p-1 bg-white rounded" style="max-width: 150px;">
+                    <div>
+                      <a id="linkAbrirQRSupServicio" href="#" target="_blank" class="btn btn-sm btn-success fw-bold">📷 Abrir Reloj QR ↗</a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-12 col-md-6">
+                <div class="card-modulo p-3 h-100">
+                  <div class="fw-bold text-danger small mb-2">
+                    📋 3. REPORTAR PERMISO MÉDICO, CALAMIDAD O CAMBIO DE TURNO (CON EVIDENCIA FOTOGRÁFICA)
+                  </div>
+                  <form id="formSupNovedad" class="row g-2">
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">Tipo de Novedad *</label>
+                      <select class="form-select form-select-sm fw-bold" id="supNovTipo" required>
+                        <option value="PERMISO_MEDICO">Permiso Médico (Certificado IESS / Salud)</option>
+                        <option value="CALAMIDAD">Calamidad Doméstica</option>
+                        <option value="CAMBIO_TURNO">Cambio de Turno / Cobertura en Punto</option>
+                      </select>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small fw-bold text-danger m-0">Auxiliar Ausente / Titular *</label>
+                      <select class="form-select form-select-sm fw-bold border-danger" id="supNovTitular" required></select>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small fw-bold text-success m-0">Auxiliar que Cubre (Verde) *</label>
+                      <select class="form-select form-select-sm fw-bold border-success" id="supNovReemplazo">
+                        <option value="">-- Sin reemplazo --</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">Observación / Detalle del Cambio *</label>
+                      <input type="text" class="form-control form-control-sm" id="supNovDesc" placeholder="Ej: Juan sale a permiso médico, Luis cubre su turno hasta las 19:00" required>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">Subir Foto de Evidencia (Certificado / Respaldo)</label>
+                      <input type="file" class="form-control form-control-sm" id="supNovFoto" accept="image/*">
+                    </div>
+                    <div class="col-12 mt-2">
+                      <button type="submit" class="btn btn-sm btn-dark w-100 fw-bold py-2">
+                        🔔 Enviar Notificación a Nómina y Actualizar Calendario
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- 3. REGISTRAR PERMISO MÉDICO, CALAMIDAD O CAMBIO DE TURNO -->
-          <div class="col-12 col-md-6">
-            <div class="card-modulo p-3 h-100">
-              <div class="fw-bold text-danger small mb-2">
-                📋 3. REPORTAR PERMISO MÉDICO, CALAMIDAD O CAMBIO DE TURNO (CON EVIDENCIA FOTOGRÁFICA)
+          <!-- ============================================================= -->
+          <!-- SUBPESTAÑA 2: CRONOGRAMA DE DESINFECCIONES TERMINALES (DT)    -->
+          <!-- ============================================================= -->
+          <div class="tab-pane fade" id="subFijo2CronogramaDT">
+            <div class="row g-3">
+              <div class="col-12 col-lg-4">
+                <div class="card-modulo p-3 h-100">
+                  <div class="fw-bold text-primary small mb-2">🧼 PROGRAMAR DESINFECCIÓN TERMINAL (DT)</div>
+                  <form id="formSupProgramarDT" class="row g-2">
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">1. Área del Contrato *</label>
+                      <select class="form-select form-select-sm fw-bold border-primary" id="dtSelArea" required>
+                        <option value="">Cargando áreas...</option>
+                      </select>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">2. Fecha Programada *</label>
+                      <input type="date" class="form-control form-control-sm fw-bold border-primary" id="dtFechaProg" required>
+                    </div>
+                    <div class="col-12">
+                      <label class="form-label small fw-bold m-0">3. Observaciones (Opcional)</label>
+                      <input type="text" class="form-control form-control-sm" id="dtObs" placeholder="Ej: Coordinar con enfermería a las 14:00">
+                    </div>
+                    <div class="col-12 mt-2">
+                      <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold py-2">
+                        ➕ Agregar al Cronograma DT
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
-              <form id="formSupNovedad" class="row g-2">
-                <div class="col-12">
-                  <label class="form-label small fw-bold m-0">Tipo de Novedad *</label>
-                  <select class="form-select form-select-sm fw-bold" id="supNovTipo" required>
-                    <option value="PERMISO_MEDICO">Permiso Médico (Certificado IESS / Salud)</option>
-                    <option value="CALAMIDAD">Calamidad Doméstica</option>
-                    <option value="CAMBIO_TURNO">Cambio de Turno / Cobertura en Punto</option>
-                  </select>
+
+              <div class="col-12 col-lg-8">
+                <div class="card-modulo p-3 h-100">
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="fw-bold text-dark small">📅 CRONOGRAMA DT Y SEGUIMIENTO DE REAGENDAMIENTOS</span>
+                    <div class="d-flex gap-1">
+                      <span class="badge bg-primary" id="kpiDtProg">0 Prog.</span>
+                      <span class="badge bg-success" id="kpiDtEjec">0 Ejec.</span>
+                      <span class="badge bg-warning text-dark" id="kpiDtReag">0 Reag.</span>
+                    </div>
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
+                      <thead>
+                        <tr>
+                          <th>FECHA PROG.</th>
+                          <th>PISO / ÁREA</th>
+                          <th>ESTADO</th>
+                          <th>MOTIVO REAGENDAMIENTO / NUEVA FECHA</th>
+                          <th>ACCIONES</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tbodySupCronogramaDT"></tbody>
+                    </table>
+                  </div>
                 </div>
-                <div class="col-6">
-                  <label class="form-label small fw-bold text-danger m-0">Auxiliar Ausente / Titular *</label>
-                  <select class="form-select form-select-sm fw-bold border-danger" id="supNovTitular" required></select>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================= -->
+          <!-- SUBPESTAÑA 3: CONTROL DE SUPERVISIÓN (CHECKLIST AUXILIARES)   -->
+          <!-- ============================================================= -->
+          <div class="tab-pane fade" id="subFijo3Checklist">
+            <div class="card-modulo p-3 mb-3">
+              <div class="fw-bold text-primary small mb-2">✅ CHECKLIST DE CONTROL DE SUPERVISIÓN (ANCLADO AL AUXILIAR)</div>
+              <form id="formSupChecklist" class="row g-2 align-items-end">
+                <div class="col-12 col-md-4">
+                  <label class="form-label small fw-bold m-0">Auxiliar Evaluado *</label>
+                  <select class="form-select form-select-sm fw-bold border-primary" id="chkSelAuxiliar" required></select>
                 </div>
-                <div class="col-6">
-                  <label class="form-label small fw-bold text-success m-0">Auxiliar que Cubre (Verde) *</label>
-                  <select class="form-select form-select-sm fw-bold border-success" id="supNovReemplazo">
-                    <option value="">-- Sin reemplazo --</option>
-                  </select>
+                <div class="col-6 col-md-3">
+                  <label class="form-label small fw-bold m-0">Fecha Evaluación *</label>
+                  <input type="date" class="form-control form-control-sm fw-bold" id="chkFechaEval" required>
                 </div>
-                <div class="col-12">
-                  <label class="form-label small fw-bold m-0">Observación / Detalle del Cambio *</label>
-                  <input type="text" class="form-control form-control-sm" id="supNovDesc" placeholder="Ej: Juan sale a permiso médico, Luis cubre su turno hasta las 19:00" required>
+                <div class="col-6 col-md-5">
+                  <label class="form-label small fw-bold m-0">Observaciones de Revisión</label>
+                  <input type="text" class="form-control form-control-sm" id="chkObs" placeholder="Ej: Todo conforme / Falta credencial">
                 </div>
-                <div class="col-12">
-                  <label class="form-label small fw-bold m-0">Subir Foto de Evidencia (Certificado / Respaldo)</label>
-                  <input type="file" class="form-control form-control-sm" id="supNovFoto" accept="image/*">
-                </div>
+
                 <div class="col-12 mt-2">
-                  <button type="submit" class="btn btn-sm btn-dark w-100 fw-bold py-2">
-                    🔔 Enviar Notificación a Nómina y Actualizar Calendario
+                  <div class="row g-2 p-2 bg-light border rounded small fw-bold">
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemImagen" value="imagen_corporativa" checked>
+                        <label class="form-check-label" for="chkItemImagen">1. Imagen Corporativa / Uniforme</label>
+                      </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemEpp" value="uso_epp" checked>
+                        <label class="form-check-label" for="chkItemEpp">2. Uso Correcto de EPP</label>
+                      </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemInsumos" value="insumos_completos" checked>
+                        <label class="form-check-label" for="chkItemInsumos">3. Insumos y Químicos Rotulados</label>
+                      </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemCarro" value="orden_carro" checked>
+                        <label class="form-check-label" for="chkItemCarro">4. Orden y Limpieza de Carro/Bodega</label>
+                      </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemProtocolo" value="protocolo_limpieza" checked>
+                        <label class="form-check-label" for="chkItemProtocolo">5. Cumplimiento de Protocolo</label>
+                      </div>
+                    </div>
+                    <div class="col-6 col-md-4">
+                      <div class="form-check">
+                        <input class="form-check-input chk-item-sup" type="checkbox" id="chkItemQr" value="registros_qr" checked>
+                        <label class="form-check-label" for="chkItemQr">6. Registros QR al Día</label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-12 text-end mt-2">
+                  <button type="submit" class="btn btn-sm btn-primary fw-bold px-4">💾 Guardar Evaluación de Supervisión</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card-modulo p-3">
+              <div class="fw-bold text-dark small mb-2">HISTORIAL DE EVALUACIONES DEL PERIODO</div>
+              <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
+                  <thead>
+                    <tr>
+                      <th>FECHA</th>
+                      <th>AUXILIAR</th>
+                      <th>CUMPLIMIENTO</th>
+                      <th>OBSERVACIONES</th>
+                      <th>SUPERVISOR</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodySupChecklists"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================= -->
+          <!-- SUBPESTAÑA 4: NOVEDADES Y SEGUIMIENTO (CON FOTO Y CIERRE)     -->
+          <!-- ============================================================= -->
+          <div class="tab-pane fade" id="subFijo4Novedades">
+            <div class="card-modulo p-3 mb-3">
+              <div class="fw-bold text-danger small mb-2">⚠️ REGISTRAR NOVEDAD / HALLAZGO PARA SEGUIMIENTO</div>
+              <form id="formSupNovedadSeg" class="row g-2 align-items-end">
+                <div class="col-6 col-md-3">
+                  <label class="form-label small fw-bold m-0">Área / Ubicación *</label>
+                  <input type="text" class="form-control form-control-sm text-uppercase" id="novSegArea" placeholder="EJ: PISO 2 - BAÑOS" required>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label class="form-label small fw-bold m-0">Fecha Hallazgo *</label>
+                  <input type="date" class="form-control form-control-sm fw-bold" id="novSegFecha" required>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label class="form-label small fw-bold m-0">Fecha Estimada Cierre</label>
+                  <input type="date" class="form-control form-control-sm fw-bold" id="novSegFechaEst">
+                </div>
+                <div class="col-6 col-md-5">
+                  <label class="form-label small fw-bold m-0">Fotografía de Evidencia</label>
+                  <input type="file" class="form-control form-control-sm" id="novSegFoto" accept="image/*">
+                </div>
+                <div class="col-12 col-md-9">
+                  <label class="form-label small fw-bold m-0">Descripción de la Novedad Encontrada *</label>
+                  <input type="text" class="form-control form-control-sm" id="novSegDesc" placeholder="Ej: Dispensador de jabón dañado en baño de hombres..." required>
+                </div>
+                <div class="col-12 col-md-3">
+                  <button type="submit" class="btn btn-sm btn-danger w-100 fw-bold" id="btnGuardarNovSeg">
+                    💾 Registrar Novedad
                   </button>
                 </div>
               </form>
+            </div>
+
+            <div class="card-modulo p-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold text-dark small">SEGUIMIENTO DE NOVEDADES DEL PERIODO</span>
+                <div class="d-flex gap-1">
+                  <span class="badge bg-danger" id="kpiNovAbiertas">0 Abiertas</span>
+                  <span class="badge bg-success" id="kpiNovCerradas">0 Cerradas</span>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
+                  <thead>
+                    <tr>
+                      <th>HALLAZGO</th>
+                      <th>ÁREA</th>
+                      <th>DESCRIPCIÓN</th>
+                      <th>EST. CIERRE</th>
+                      <th>FOTO</th>
+                      <th>ESTADO</th>
+                      <th>ACCIÓN</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodySupNovedadesSeg"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- ============================================================= -->
+          <!-- SUBPESTAÑA 5: TRABAJOS EXTRAS Y SEGUIMIENTO                   -->
+          <!-- ============================================================= -->
+          <div class="tab-pane fade" id="subFijo5Extras">
+            <div class="card-modulo p-3 mb-3">
+              <div class="fw-bold text-success small mb-2">🛠️ REGISTRAR TRABAJO EXTRA / ACTIVIDAD ADICIONAL</div>
+              <form id="formSupTrabajoExtra" class="row g-2 align-items-end">
+                <div class="col-12 col-md-4">
+                  <label class="form-label small fw-bold m-0">Actividad / Trabajo Extra *</label>
+                  <input type="text" class="form-control form-control-sm" id="extActividad" placeholder="Ej: Desmanchado de pisos en pasillo principal" required>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label class="form-label small fw-bold m-0">Fecha Posible *</label>
+                  <input type="date" class="form-control form-control-sm fw-bold border-success" id="extFechaPosible" required>
+                </div>
+                <div class="col-6 col-md-2">
+                  <label class="form-label small fw-bold m-0">Responsable</label>
+                  <input type="text" class="form-control form-control-sm text-uppercase" id="extResponsable" placeholder="Ej: Equipo Turno 2">
+                </div>
+                <div class="col-12 col-md-2">
+                  <label class="form-label small fw-bold m-0">Observaciones</label>
+                  <input type="text" class="form-control form-control-sm" id="extObs" placeholder="Opcional">
+                </div>
+                <div class="col-12 col-md-2">
+                  <button type="submit" class="btn btn-sm btn-success w-100 fw-bold">➕ Agregar</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="card-modulo p-3">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-bold text-dark small">INDICADOR Y SEGUIMIENTO DE TRABAJOS EXTRAS</span>
+                <div class="d-flex gap-1">
+                  <span class="badge bg-warning text-dark" id="kpiExtPend">0 Pendientes</span>
+                  <span class="badge bg-success" id="kpiExtConc">0 Concluidos</span>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm m-0 table-asistencia">
+                  <thead>
+                    <tr>
+                      <th>FECHA POSIBLE</th>
+                      <th>ACTIVIDAD</th>
+                      <th>RESPONSABLE</th>
+                      <th>ESTADO</th>
+                      <th>OBSERVACIONES</th>
+                      <th>ACCIÓN</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodySupTrabajosExtras"></tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
@@ -583,6 +892,56 @@
     </div>
   </div>
 
+  <!-- MODAL: JUSTIFICAR Y REAGENDAR DESINFECCIÓN TERMINAL (DT) -->
+  <div class="modal fade" id="modalReagendarDT" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-warning shadow">
+        <div class="modal-header bg-dark text-white py-2">
+          <h6 class="modal-title fw-bold">🔄 Justificar No Realización / Reagendar DT</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="formModalReagendarDT">
+          <div class="modal-body small">
+            <input type="hidden" id="reagDtId">
+            <div class="p-2 mb-2 rounded bg-light border">
+              <div><strong>Área:</strong> <span id="reagDtArea" class="text-primary fw-bold">-</span></div>
+              <div><strong>Fecha Original:</strong> <span id="reagDtFechaOrig" class="fw-bold">-</span></div>
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label fw-bold m-0">1. Motivo por el cual no se realizó *</label>
+              <select class="form-select form-select-sm fw-bold border-warning mt-1" id="reagDtMotivo" required>
+                <option value="">-- Seleccione un motivo --</option>
+                <option value="ÁREA OCUPADA / PACIENTE EN PROCEDIMIENTO">Área ocupada / Paciente en procedimiento</option>
+                <option value="FALTA DE TIEMPO">Falta de tiempo</option>
+                <option value="FALTA DE PERSONAL / AUSENTISMO">Falta de personal / Ausentismo</option>
+                <option value="REPROGRAMACIÓN SOLICITADA POR EL CLIENTE / ENFERMERÍA">Reprogramación solicitada por el cliente / enfermería</option>
+                <option value="MANTENIMIENTO O REPARACIONES EN EL ÁREA">Mantenimiento o reparaciones en el área</option>
+                <option value="EMERGENCIA / PRIORIDAD EN OTRA ÁREA CRÍTICA">Emergencia / Prioridad en otra área crítica</option>
+                <option value="FALTA DE INSUMOS O MAQUINARIA">Falta de insumos o maquinaria</option>
+                <option value="OTRO">Otro (especificar detalle)</option>
+              </select>
+            </div>
+
+            <div class="mb-2" id="boxReagDtOtro" style="display: none;">
+              <label class="form-label fw-bold m-0">Detalle adicional:</label>
+              <input type="text" class="form-control form-control-sm mt-1" id="reagDtMotivoOtro" placeholder="Especifique el motivo...">
+            </div>
+
+            <div class="mb-2">
+              <label class="form-label fw-bold m-0">2. Nueva Fecha de Seguimiento *</label>
+              <input type="date" class="form-control form-control-sm fw-bold border-primary mt-1" id="reagDtNuevaFecha" required>
+            </div>
+          </div>
+          <div class="modal-footer py-1">
+            <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+            <button type="submit" class="btn btn-sm btn-warning fw-bold text-dark">💾 Guardar Motivo y Reagendar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module" src="../js/supervision.ctrl.js"></script>

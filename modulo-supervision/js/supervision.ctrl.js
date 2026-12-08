@@ -4,8 +4,13 @@
 // 1) Servicios Eventuales (CRM -> Personal/QR -> Insumos -> Viáticos -> Gastos -> Cierre -> Informe PDF)
 // 2) Contratos Fijos (Semáforo en Vivo, Coberturas y Novedades)
 // =====================================================================
+import {
+  obtenerSesionActiva,
+  obtenerContratosAutorizados,
+  homologarRol,
+  cerrarSesionTrazabilidad
+} from "../../core/router.js";
 import { supabase, subirFotoHisopadoStorage } from "../../core/supabaseClient.js";
-import { obtenerSesionActiva } from "../../core/router.js";
 
 let sesion = null;
 
@@ -26,12 +31,35 @@ let fotoRecibiBase64 = "";
 let contratos = [];
 let usuariosContrato = [];
 let fotoEvidenciaBase64 = "";
+let areasContratoFijo = [];
+let fotoNovSegBase64 = "";
 
 document.addEventListener("DOMContentLoaded", async () => {
-  sesion = obtenerSesionActiva();
-  if (sesion) {
-    const lbl = document.getElementById("lblUsuarioActivoSup");
-    if (lbl) lbl.innerText = `👤 ${sesion.nombre} (${sesion.rol})`;
+ sesion = obtenerSesionActiva();
+  const rolActual = sesion ? homologarRol(sesion.rol) : null;
+
+  if (!sesion || (rolActual !== "CONTROL" && rolActual !== "SUPERVISOR")) {
+    alert("⛔ Acceso restringido. Inicie sesión con sus credenciales administrativas.");
+    window.location.href = "../../index.html";
+    return;
+  }
+
+  const lbl = document.getElementById("lblUsuarioActivoSup");
+  if (lbl) lbl.innerText = `👤 ${sesion.nombre} (${rolActual})`;
+
+  // Si es SUPERVISOR: ocultar Nómina y cambiar "Menú Principal" por "Cerrar Sesión"
+  if (rolActual === "SUPERVISOR") {
+    document.querySelector('a[href*="asistencia.html"]')?.remove();
+    const btnMenu = document.querySelector('a[href="../../index.html"]');
+    if (btnMenu) {
+      btnMenu.innerText = "Cerrar Sesión ✖";
+      btnMenu.href = "#";
+      btnMenu.addEventListener("click", async (e) => {
+        e.preventDefault();
+        await supabase.auth.signOut();
+        cerrarSesionTrazabilidad();
+      });
+    }
   }
 
   const hoyISO = new Date().toISOString().split("T")[0];
@@ -72,6 +100,31 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("formSupCrearServicio").addEventListener("submit", crearServicioYReasignarPersonal);
   document.getElementById("supNovFoto").addEventListener("change", e => comprimirImagenInput(e, b64 => (fotoEvidenciaBase64 = b64)));
   document.getElementById("formSupNovedad").addEventListener("submit", registrarPermisoOCambioSupervision);
+const mesHoy = hoyISO.slice(0, 7);
+  if (document.getElementById("supMes")) document.getElementById("supMes").value = mesHoy;
+  if (document.getElementById("dtFechaProg")) document.getElementById("dtFechaProg").value = hoyISO;
+  if (document.getElementById("chkFechaEval")) document.getElementById("chkFechaEval").value = hoyISO;
+  if (document.getElementById("novSegFecha")) document.getElementById("novSegFecha").value = hoyISO;
+  if (document.getElementById("extFechaPosible")) document.getElementById("extFechaPosible").value = hoyISO;
+
+  document.getElementById("supPeriodoTipo")?.addEventListener("change", () => {
+    const esMes = document.getElementById("supPeriodoTipo").value === "MENSUAL";
+    document.getElementById("supFecha").style.display = esMes ? "none" : "block";
+    document.getElementById("supMes").style.display = esMes ? "block" : "none";
+    cargarPanelSupervision();
+  });
+  document.getElementById("supMes")?.addEventListener("change", cargarPanelSupervision);
+
+  document.getElementById("formSupProgramarDT")?.addEventListener("submit", guardarProgramacionDT);
+  document.getElementById("reagDtMotivo")?.addEventListener("change", (e) => {
+    document.getElementById("boxReagDtOtro").style.display = e.target.value === "OTRO" ? "block" : "none";
+  });
+  document.getElementById("formModalReagendarDT")?.addEventListener("submit", guardarReagendamientoDT);
+
+  document.getElementById("formSupChecklist")?.addEventListener("submit", guardarChecklistAuxiliar);
+  document.getElementById("novSegFoto")?.addEventListener("change", e => comprimirImagenInput(e, b64 => (fotoNovSegBase64 = b64)));
+  document.getElementById("formSupNovedadSeg")?.addEventListener("submit", guardarNovedadSeguimiento);
+  document.getElementById("formSupTrabajoExtra")?.addEventListener("submit", guardarTrabajoExtra);
 
   // Carga inicial paralela
   await Promise.all([
@@ -124,7 +177,11 @@ async function cargarModuloEventuales(mantenerId = "") {
     supabase.from("inventarios_catalogo").select("*").eq("activo", true).order("nombre_insumo", { ascending: true })
   ]);
 
-  listaServiciosCRM = resSrv.data || [];
+  const rolActual = homologarRol(sesion.rol);
+  listaServiciosCRM = (resSrv.data || []).filter(s =>
+    rolActual === "CONTROL" || String(s.supervisor_id) === String(sesion.id)
+  );
+
   listaTodosUsuarios = resUsu.data || [];
   listaCatalogoInv = resCat.data || [];
 
@@ -971,15 +1028,17 @@ function generarPdfInformeFinal() {
 // MÓDULO 2: CONTRATOS FIJOS (SEMÁFORO EN VIVO Y NOVEDADES - RPC SEGURO)
 // =====================================================================
 async function iniciarContratosSupervision() {
-  const { data } = await supabase
-    .from("trazabilidad_contratos")
-    .select("*")
-    .eq("activo", true)
-    .order("nombre_cliente", { ascending: true });
+  const rolActual = homologarRol(sesion.rol);
+  contratos = await obtenerContratosAutorizados(sesion.id, rolActual);
 
-  contratos = data || [];
   const sel = document.getElementById("supContrato");
   sel.innerHTML = "";
+
+  if (contratos.length === 0) {
+    sel.innerHTML = '<option value="">Sin contratos asignados</option>';
+    return;
+  }
+
   contratos.forEach(c => {
     sel.appendChild(new Option(`${c.nombre_cliente} [${c.codigo_contrato}]`, c.id));
   });
@@ -1003,6 +1062,8 @@ async function cargarPanelSupervision() {
     el.innerHTML = "";
     usuariosContrato.forEach(u => el.appendChild(new Option(u.nombre_completo, u.id)));
   });
+  await cargarSubmodulosContratosFijos(contratoId);
+
 
   ["supSrvAuxiliarCubre", "supNovReemplazo"].forEach(id => {
     const el = document.getElementById(id);
@@ -1204,4 +1265,484 @@ function iniciarSuscripcionEnVivo() {
     .channel("erp-supervision-vivo")
     .on("postgres_changes", { event: "*", schema: "public", table: "asistencia_marcaciones" }, () => cargarPanelSupervision())
     .subscribe();
+}
+// =====================================================================
+// SUBPESTAÑAS 2 A 5 DE CONTRATOS FIJOS (FILTRO DIARIO/SEMANAL/MENSUAL)
+// =====================================================================
+function obtenerRangoFechasSup() {
+  const tipo = document.getElementById("supPeriodoTipo")?.value || "SEMANAL";
+  const fechaRef = document.getElementById("supFecha")?.value || new Date().toISOString().split("T")[0];
+  const mesRef = document.getElementById("supMes")?.value || fechaRef.slice(0, 7);
+
+  if (tipo === "DIARIO") {
+    return { inicio: fechaRef, fin: fechaRef, etiqueta: fechaRef };
+  }
+  if (tipo === "MENSUAL") {
+    const [a, m] = mesRef.split("-").map(Number);
+    const ult = new Date(a, m, 0).getDate();
+    return {
+      inicio: `${mesRef}-01`,
+      fin: `${mesRef}-${String(ult).padStart(2, "0")}`,
+      etiqueta: `Mes ${mesRef}`
+    };
+  }
+  // SEMANAL (Lunes a Domingo de la fecha seleccionada)
+  const d = new Date(fechaRef + "T00:00:00");
+  const dia = d.getDay();
+  const diffLunes = dia === 0 ? -6 : 1 - dia;
+  const lunes = new Date(d);
+  lunes.setDate(d.getDate() + diffLunes);
+  const domingo = new Date(lunes);
+  domingo.setDate(lunes.getDate() + 6);
+  const ini = lunes.toISOString().split("T")[0];
+  const fin = domingo.toISOString().split("T")[0];
+  return { inicio: ini, fin, etiqueta: `${ini.slice(5)} al ${fin.slice(5)}` };
+}
+
+async function cargarSubmodulosContratosFijos(contratoId) {
+  const rango = obtenerRangoFechasSup();
+  const lblRango = document.getElementById("lblRangoFechasSup");
+  if (lblRango) lblRango.innerText = rango.etiqueta;
+
+  // Poblar selector de auxiliares del Checklist (Subpestaña 3)
+  const selChkAux = document.getElementById("chkSelAuxiliar");
+  if (selChkAux) {
+    selChkAux.innerHTML = "";
+    usuariosContrato.forEach(u => selChkAux.appendChild(new Option(u.nombre_completo, u.id)));
+  }
+
+  // Cargar áreas del contrato para Cronograma DT (Subpestaña 2)
+  const { data: areas } = await supabase
+    .from("trazabilidad_areas")
+    .select("id, piso, nombre_area")
+    .eq("contrato_id", contratoId)
+    .eq("activo", true)
+    .order("piso")
+    .order("nombre_area");
+
+  areasContratoFijo = areas || [];
+  const selArea = document.getElementById("dtSelArea");
+  if (selArea) {
+    selArea.innerHTML = '<option value="">-- Seleccione área --</option>';
+    areasContratoFijo.forEach(a => {
+      selArea.appendChild(new Option(`${a.piso} — ${a.nombre_area}`, a.id));
+    });
+  }
+
+  await Promise.all([
+    cargarCronogramaDT(contratoId, rango),
+    cargarChecklistsSupervision(contratoId, rango),
+    cargarNovedadesSeguimiento(contratoId, rango),
+    cargarTrabajosExtras(contratoId, rango)
+  ]);
+}
+
+// --- SUBPESTAÑA 2: CRONOGRAMA DT Y REAGENDAMIENTOS ---
+let cacheCronogramaDT = [];
+async function guardarProgramacionDT(e) {
+  e.preventDefault();
+  const contratoId = document.getElementById("supContrato").value;
+  const areaId = document.getElementById("dtSelArea").value;
+  const fecha = document.getElementById("dtFechaProg").value;
+  const obs = document.getElementById("dtObs").value.trim();
+  const areaObj = areasContratoFijo.find(a => a.id === areaId);
+  if (!contratoId || !areaObj || !fecha) return;
+
+  const { error } = await supabase.from("sup_cronograma_dt").insert([{
+    contrato_id: contratoId,
+    area_id: areaObj.id,
+    piso: areaObj.piso,
+    nombre_area: areaObj.nombre_area,
+    supervisor_id: sesion?.id || null,
+    supervisor_nombre: sesion?.nombre || "SUPERVISOR",
+    fecha_programada: fecha,
+    estado: "PROGRAMADA",
+    observaciones: obs
+  }]);
+
+  if (error) return alert("Error al programar DT: " + error.message);
+  document.getElementById("dtObs").value = "";
+  mostrarAviso("🧼 Desinfección Terminal agregada al cronograma.");
+  await cargarCronogramaDT(contratoId, obtenerRangoFechasSup());
+}
+async function cargarCronogramaDT(contratoId, rango) {
+  const [{ data: progData }, { data: limpData }] = await Promise.all([
+    supabase
+      .from("sup_cronograma_dt")
+      .select("*")
+      .eq("contrato_id", contratoId)
+      .gte("fecha_programada", rango.inicio)
+      .lte("fecha_programada", rango.fin)
+      .order("fecha_programada", { ascending: true }),
+    supabase
+      .from("trazabilidad_registros_limpieza")
+      .select("fecha_registro, piso, nombre_area, tipo_limpieza, auxiliar_nombre")
+      .eq("contrato_id", contratoId)
+      .gte("fecha_registro", rango.inicio)
+      .lte("fecha_registro", rango.fin)
+  ]);
+
+  const filas = progData || [];
+  const terminalesQR = (limpData || []).filter(l =>
+    (l.tipo_limpieza || "").toUpperCase().includes("TERMINAL")
+  );
+
+  // Cruce automático: si el auxiliar marcó TERMINAL ese día en esa área -> pasar a EJECUTADA
+  const idsAutoCompletados = [];
+  filas.forEach(r => {
+    if (r.estado === "PROGRAMADA") {
+      const match = terminalesQR.find(l =>
+        l.fecha_registro === r.fecha_programada &&
+        (l.piso || "").trim().toUpperCase() === (r.piso || "").trim().toUpperCase() &&
+        (l.nombre_area || "").trim().toUpperCase() === (r.nombre_area || "").trim().toUpperCase()
+      );
+      if (match) {
+        r.estado = "EJECUTADA";
+        r.observaciones = `Realizada por ${match.auxiliar_nombre || "Auxiliar"} (Auto QR)`;
+        idsAutoCompletados.push({ id: r.id, obs: r.observaciones });
+      }
+    }
+  });
+
+  if (idsAutoCompletados.length > 0) {
+    await Promise.all(idsAutoCompletados.map(item =>
+      supabase.from("sup_cronograma_dt")
+        .update({ estado: "EJECUTADA", observaciones: item.obs })
+        .eq("id", item.id)
+    ));
+  }
+
+  cacheCronogramaDT = filas;
+
+  const ahora = new Date();
+  const hoyISO = ahora.getFullYear() + "-" + String(ahora.getMonth() + 1).padStart(2, "0") + "-" + String(ahora.getDate()).padStart(2, "0");
+  const esFinDeDia = ahora.getHours() >= 18;
+
+  document.getElementById("kpiDtProg").innerText = `${filas.filter(x => x.estado === "PROGRAMADA").length} Pend.`;
+  document.getElementById("kpiDtEjec").innerText = `${filas.filter(x => x.estado === "EJECUTADA").length} Realiz.`;
+  document.getElementById("kpiDtReag").innerText = `${filas.filter(x => x.estado === "REAGENDADA").length} Reag.`;
+
+  const tbody = document.getElementById("tbodySupCronogramaDT");
+  tbody.innerHTML = "";
+  if (filas.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Sin desinfecciones terminales programadas en este periodo.</td></tr>';
+    return;
+  }
+
+  filas.forEach(r => {
+    const vencida = r.estado === "PROGRAMADA" && (
+      r.fecha_programada < hoyISO || (r.fecha_programada === hoyISO && esFinDeDia)
+    );
+
+    let badge = '<span class="badge bg-primary">📅 PROGRAMADA - PENDIENTE</span>';
+    if (r.estado === "EJECUTADA") {
+      badge = '<span class="badge bg-success">✅ REALIZADA (AUTO QR)</span>';
+    } else if (r.estado === "REAGENDADA") {
+      badge = '<span class="badge bg-warning text-dark">🔄 REAGENDADA</span>';
+    } else if (vencida) {
+      badge = '<span class="badge bg-danger">🔴 ALERTA: NO REALIZADA</span>';
+    }
+
+    const detalleReag = r.estado === "REAGENDADA"
+      ? `<div class="text-danger fw-bold">${r.motivo_reagendamiento || "-"}</div><small class="text-primary">Nueva fecha: ${r.fecha_reagendada || "-"}</small>`
+      : (r.observaciones || "-");
+
+    const tr = document.createElement("tr");
+    if (vencida) tr.className = "table-danger";
+    tr.innerHTML = `
+      <td class="text-center fw-bold">${r.fecha_programada}</td>
+      <td><strong>${r.piso}</strong> — ${r.nombre_area}</td>
+      <td class="text-center">${badge}</td>
+      <td class="small">${detalleReag}</td>
+      <td class="text-center">
+        ${r.estado === "EJECUTADA"
+          ? '<span class="text-success small fw-bold">✔ Sincronizado</span>'
+          : `<button type="button" class="btn btn-sm ${vencida ? "btn-danger" : "btn-outline-warning text-dark"} py-0 px-2 fw-bold" data-dt-reag="${r.id}">
+              ${vencida ? "⚠️ Justificar" : "🔄 Reagendar"}
+            </button>`}
+      </td>
+    `;
+
+    tr.querySelector(`[data-dt-reag="${r.id}"]`)?.addEventListener("click", () => abrirModalReagendarDT(r));
+    tbody.appendChild(tr);
+  });
+}
+
+function abrirModalReagendarDT(r) {
+  document.getElementById("reagDtId").value = r.id;
+  document.getElementById("reagDtArea").innerText = `${r.piso} — ${r.nombre_area}`;
+  document.getElementById("reagDtFechaOrig").innerText = r.fecha_programada;
+  document.getElementById("reagDtMotivo").value = "";
+  document.getElementById("reagDtMotivoOtro").value = "";
+  document.getElementById("boxReagDtOtro").style.display = "none";
+
+  // Sugerir el día siguiente por defecto
+  const d = new Date(r.fecha_programada + "T00:00:00");
+  d.setDate(d.getDate() + 1);
+  document.getElementById("reagDtNuevaFecha").value = d.toISOString().split("T")[0];
+
+  new window.bootstrap.Modal(document.getElementById("modalReagendarDT")).show();
+}
+
+async function guardarReagendamientoDT(e) {
+  e.preventDefault();
+  const id = document.getElementById("reagDtId").value;
+  const r = cacheCronogramaDT.find(x => x.id === id);
+  if (!r) return;
+
+  const selMotivo = document.getElementById("reagDtMotivo").value;
+  const otroTxt = document.getElementById("reagDtMotivoOtro").value.trim();
+  const motivoFinal = selMotivo === "OTRO" ? (otroTxt || "OTRO") : selMotivo;
+  const nuevaFecha = document.getElementById("reagDtNuevaFecha").value;
+
+  await supabase.from("sup_cronograma_dt").update({
+    estado: "REAGENDADA",
+    motivo_reagendamiento: motivoFinal,
+    fecha_reagendada: nuevaFecha
+  }).eq("id", r.id);
+
+  // Crear seguimiento automático en la nueva fecha
+  await supabase.from("sup_cronograma_dt").insert([{
+    contrato_id: r.contrato_id,
+    area_id: r.area_id,
+    piso: r.piso,
+    nombre_area: r.nombre_area,
+    supervisor_id: sesion?.id || null,
+    supervisor_nombre: sesion?.nombre || "SUPERVISOR",
+    fecha_programada: nuevaFecha,
+    estado: "PROGRAMADA",
+    observaciones: `Reagendada desde ${r.fecha_programada} (${motivoFinal})`
+  }]);
+
+  window.bootstrap.Modal.getInstance(document.getElementById("modalReagendarDT"))?.hide();
+  mostrarAviso("🔄 Motivo registrado y DT reagendada para seguimiento.");
+  await cargarCronogramaDT(r.contrato_id, obtenerRangoFechasSup());
+}
+
+// --- SUBPESTAÑA 3: CONTROL DE SUPERVISIÓN (CHECKLIST POR AUXILIAR) ---
+async function guardarChecklistAuxiliar(e) {
+  e.preventDefault();
+  const contratoId = document.getElementById("supContrato").value;
+  const auxId = document.getElementById("chkSelAuxiliar").value;
+  const fecha = document.getElementById("chkFechaEval").value;
+  const obs = document.getElementById("chkObs").value.trim();
+  const uAux = usuariosContrato.find(u => u.id === auxId);
+  if (!contratoId || !uAux) return;
+
+  const checks = Array.from(document.querySelectorAll(".chk-item-sup"));
+  const items = {};
+  let cumplidos = 0;
+  checks.forEach(c => {
+    items[c.value] = c.checked;
+    if (c.checked) cumplidos++;
+  });
+  const pct = checks.length > 0 ? Math.round((cumplidos / checks.length) * 100) : 0;
+
+  const { error } = await supabase.from("sup_checklist_auxiliares").insert([{
+    contrato_id: contratoId,
+    supervisor_id: sesion?.id || null,
+    supervisor_nombre: sesion?.nombre || "SUPERVISOR",
+    auxiliar_id: uAux.id,
+    auxiliar_nombre: uAux.nombre_completo,
+    fecha,
+    items,
+    porcentaje_cumplimiento: pct,
+    observaciones: obs
+  }]);
+
+  if (error) return alert("Error al guardar checklist: " + error.message);
+  document.getElementById("chkObs").value = "";
+  mostrarAviso(`✅ Control de supervisión guardado (${pct}% cumplimiento).`);
+  await cargarChecklistsSupervision(contratoId, obtenerRangoFechasSup());
+}
+
+async function cargarChecklistsSupervision(contratoId, rango) {
+  const { data } = await supabase
+    .from("sup_checklist_auxiliares")
+    .select("*")
+    .eq("contrato_id", contratoId)
+    .gte("fecha", rango.inicio)
+    .lte("fecha", rango.fin)
+    .order("fecha", { ascending: false });
+
+  const tbody = document.getElementById("tbodySupChecklists");
+  tbody.innerHTML = "";
+  const filas = data || [];
+  if (filas.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Sin evaluaciones registradas en este periodo.</td></tr>';
+    return;
+  }
+
+  filas.forEach(r => {
+    const pct = Number(r.porcentaje_cumplimiento || 0);
+    const color = pct >= 85 ? "bg-success" : (pct >= 60 ? "bg-warning text-dark" : "bg-danger");
+    tbody.insertAdjacentHTML("beforeend", `<tr>
+      <td class="text-center fw-bold">${r.fecha}</td>
+      <td class="fw-bold">${r.auxiliar_nombre}</td>
+      <td class="text-center"><span class="badge ${color}">${pct}%</span></td>
+      <td>${r.observaciones || "Sin novedades"}</td>
+      <td class="text-center small">${r.supervisor_nombre || "-"}</td>
+    </tr>`);
+  });
+}
+
+// --- SUBPESTAÑA 4: NOVEDADES Y SEGUIMIENTO (CON FOTO Y CIERRE) ---
+async function guardarNovedadSeguimiento(e) {
+  e.preventDefault();
+  const contratoId = document.getElementById("supContrato").value;
+  const btn = document.getElementById("btnGuardarNovSeg");
+  btn.disabled = true;
+  btn.innerText = "Guardando...";
+
+  try {
+    let urlFoto = "";
+    if (fotoNovSegBase64) {
+      urlFoto = await subirFotoHisopadoStorage(fotoNovSegBase64, "SUP_NOVEDADES_SEG", `NOV_${Date.now()}`);
+    }
+
+    const { error } = await supabase.from("sup_novedades_seguimiento").insert([{
+      contrato_id: contratoId,
+      supervisor_id: sesion?.id || null,
+      supervisor_nombre: sesion?.nombre || "SUPERVISOR",
+      fecha_hallazgo: document.getElementById("novSegFecha").value,
+      fecha_estimada_cierre: document.getElementById("novSegFechaEst").value || null,
+      area_ubicacion: document.getElementById("novSegArea").value.trim().toUpperCase(),
+      descripcion: document.getElementById("novSegDesc").value.trim(),
+      foto_url: urlFoto,
+      estado: "ABIERTA"
+    }]);
+    if (error) throw error;
+
+    fotoNovSegBase64 = "";
+    document.getElementById("novSegFoto").value = "";
+    document.getElementById("novSegDesc").value = "";
+    mostrarAviso("⚠️ Novedad registrada para seguimiento.");
+    await cargarNovedadesSeguimiento(contratoId, obtenerRangoFechasSup());
+  } catch (err) {
+    alert("Error al guardar novedad: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerText = "💾 Registrar Novedad";
+  }
+}
+
+async function cargarNovedadesSeguimiento(contratoId, rango) {
+  const { data } = await supabase
+    .from("sup_novedades_seguimiento")
+    .select("*")
+    .eq("contrato_id", contratoId)
+    .gte("fecha_hallazgo", rango.inicio)
+    .lte("fecha_hallazgo", rango.fin)
+    .order("fecha_hallazgo", { ascending: false });
+
+  const filas = data || [];
+  document.getElementById("kpiNovAbiertas").innerText = `${filas.filter(x => x.estado !== "CERRADA").length} Abiertas`;
+  document.getElementById("kpiNovCerradas").innerText = `${filas.filter(x => x.estado === "CERRADA").length} Cerradas`;
+
+  const tbody = document.getElementById("tbodySupNovedadesSeg");
+  tbody.innerHTML = "";
+  if (filas.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">Sin novedades registradas en este periodo.</td></tr>';
+    return;
+  }
+
+  filas.forEach(r => {
+    const esCerrada = r.estado === "CERRADA";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="text-center fw-bold">${r.fecha_hallazgo}</td>
+      <td class="fw-semibold">${r.area_ubicacion || "-"}</td>
+      <td>${r.descripcion}${r.observacion_cierre ? `<div class="text-success small fw-bold">Cierre: ${r.observacion_cierre}</div>` : ""}</td>
+      <td class="text-center">${r.fecha_estimada_cierre || "-"}</td>
+      <td class="text-center">${r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2">📷 Ver</a>` : "-"}</td>
+      <td class="text-center"><span class="badge ${esCerrada ? "bg-success" : "bg-danger"}">${r.estado}</span></td>
+      <td class="text-center">
+        ${esCerrada
+          ? `<small class="text-muted">${r.fecha_cierre_real || "OK"}</small>`
+          : `<button type="button" class="btn btn-sm btn-success py-0 px-2 fw-bold" data-cerrar-nov="${r.id}">✓ Cerrar</button>`}
+      </td>
+    `;
+    tr.querySelector(`[data-cerrar-nov="${r.id}"]`)?.addEventListener("click", async () => {
+      const obsCierre = prompt("Detalle / solución de cierre de la novedad:") || "Solucionado";
+      const hoy = new Date().toISOString().split("T")[0];
+      await supabase.from("sup_novedades_seguimiento").update({
+        estado: "CERRADA",
+        fecha_cierre_real: hoy,
+        observacion_cierre: obsCierre.trim()
+      }).eq("id", r.id);
+      mostrarAviso("✅ Novedad cerrada correctamente.");
+      await cargarNovedadesSeguimiento(contratoId, obtenerRangoFechasSup());
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+// --- SUBPESTAÑA 5: TRABAJOS EXTRAS Y SEGUIMIENTO ---
+async function guardarTrabajoExtra(e) {
+  e.preventDefault();
+  const contratoId = document.getElementById("supContrato").value;
+  const { error } = await supabase.from("sup_trabajos_extras").insert([{
+    contrato_id: contratoId,
+    supervisor_id: sesion?.id || null,
+    supervisor_nombre: sesion?.nombre || "SUPERVISOR",
+    fecha_posible: document.getElementById("extFechaPosible").value,
+    actividad: document.getElementById("extActividad").value.trim(),
+    responsable: document.getElementById("extResponsable").value.trim().toUpperCase(),
+    observaciones: document.getElementById("extObs").value.trim(),
+    estado: "PENDIENTE"
+  }]);
+
+  if (error) return alert("Error al guardar trabajo extra: " + error.message);
+  document.getElementById("extActividad").value = "";
+  document.getElementById("extObs").value = "";
+  mostrarAviso("🛠️ Trabajo extra registrado.");
+  await cargarTrabajosExtras(contratoId, obtenerRangoFechasSup());
+}
+
+async function cargarTrabajosExtras(contratoId, rango) {
+  const { data } = await supabase
+    .from("sup_trabajos_extras")
+    .select("*")
+    .eq("contrato_id", contratoId)
+    .gte("fecha_posible", rango.inicio)
+    .lte("fecha_posible", rango.fin)
+    .order("fecha_posible", { ascending: true });
+
+  const filas = data || [];
+  document.getElementById("kpiExtPend").innerText = `${filas.filter(x => x.estado !== "CONCLUIDO").length} Pendientes`;
+  document.getElementById("kpiExtConc").innerText = `${filas.filter(x => x.estado === "CONCLUIDO").length} Concluidos`;
+
+  const tbody = document.getElementById("tbodySupTrabajosExtras");
+  tbody.innerHTML = "";
+  if (filas.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Sin trabajos extras registrados en este periodo.</td></tr>';
+    return;
+  }
+
+  filas.forEach(r => {
+    const ok = r.estado === "CONCLUIDO";
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="text-center fw-bold">${r.fecha_posible || "-"}</td>
+      <td class="fw-bold">${r.actividad}</td>
+      <td class="text-center">${r.responsable || "-"}</td>
+      <td class="text-center"><span class="badge ${ok ? "bg-success" : "bg-warning text-dark"}">${r.estado}</span></td>
+      <td>${r.observaciones || "-"}</td>
+      <td class="text-center">
+        ${ok
+          ? `<small class="text-muted">${r.fecha_ejecucion || "OK"}</small>`
+          : `<button type="button" class="btn btn-sm btn-success py-0 px-2 fw-bold" data-cerrar-ext="${r.id}">✓ Concluir</button>`}
+      </td>
+    `;
+    tr.querySelector(`[data-cerrar-ext="${r.id}"]`)?.addEventListener("click", async () => {
+      const hoy = new Date().toISOString().split("T")[0];
+      await supabase.from("sup_trabajos_extras").update({
+        estado: "CONCLUIDO",
+        fecha_ejecucion: hoy
+      }).eq("id", r.id);
+      mostrarAviso("✅ Trabajo extra marcado como concluido.");
+      await cargarTrabajosExtras(contratoId, obtenerRangoFechasSup());
+    });
+    tbody.appendChild(tr);
+  });
 }

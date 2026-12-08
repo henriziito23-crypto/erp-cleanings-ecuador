@@ -56,13 +56,22 @@
             ⚙️ 1. Operaciones
           </button>
         </li>
+        <li class="nav-item">
+          <button class="nav-link px-3 py-2" data-bs-toggle="tab" data-bs-target="#tabSupervisionGerencial" type="button" id="btnTabSupervisionGerencial">
+            👷 2. Supervisión (Contratos Fijos)
+          </button>
+        </li>
       </ul>
     </div>
 
     <div class="tab-content">
+
+      <!-- =============================================================== -->
+      <!-- PESTAÑA PRINCIPAL 1: OPERACIONES                                -->
+      <!-- =============================================================== -->
       <div class="tab-pane fade show active" id="tabOperaciones">
 
-<!-- BARRA GLOBAL DE FILTROS + EXPORTACIÓN MASIVA -->
+        <!-- BARRA GLOBAL DE FILTROS + EXPORTACIÓN MASIVA -->
         <div class="panel-blanco mb-3">
           <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
@@ -411,6 +420,181 @@
 
         </div>
       </div>
+
+      <!-- =============================================================== -->
+      <!-- PESTAÑA PRINCIPAL 2: SUPERVISIÓN (CONTRATOS FIJOS)              -->
+      <!-- =============================================================== -->
+      <div class="tab-pane fade" id="tabSupervisionGerencial">
+
+        <!-- BARRA DE FILTROS: SUPERVISOR + CONTRATO + DIARIO/SEMANAL/MENSUAL -->
+        <div class="panel-blanco mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-3">
+              <label class="form-label small fw-bold text-primary m-0">👷 1. Supervisor:</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="supGerSupervisor">
+                <option value="TODOS">-- Todos los Supervisores --</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small fw-bold text-primary m-0">🏢 2. Contrato:</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="supGerContrato">
+                <option value="TODOS">-- Todos sus Contratos --</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small fw-bold text-primary m-0">📊 3. Periodicidad:</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="supGerPeriodo">
+                <option value="SEMANAL" selected>Semanal</option>
+                <option value="DIARIO">Diario</option>
+                <option value="MENSUAL">Mensual</option>
+              </select>
+            </div>
+            <div class="col-6 col-md-2">
+              <label class="form-label small fw-bold text-primary m-0">📅 Fecha / Mes:</label>
+              <input type="date" class="form-control form-control-sm fw-bold border-primary" id="supGerFecha">
+              <input type="month" class="form-control form-control-sm fw-bold border-primary" id="supGerMes" style="display: none;">
+            </div>
+            <div class="col-12 col-md-2 d-flex gap-1">
+              <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnCargarSupGer" title="Actualizar">🔄</button>
+              <button type="button" class="btn btn-dark btn-sm flex-grow-1 fw-bold" id="btnPdfSupConsolidado">🖨️ PDF Total</button>
+            </div>
+          </div>
+          <div class="mt-2 small text-muted fw-bold">
+            Rango consultado: <span class="text-primary" id="lblRangoSupGer">-</span>
+          </div>
+        </div>
+
+        <!-- 4 SUBPESTAÑAS DE SUPERVISIÓN -->
+        <ul class="nav nav-pills sub-pills gap-2 mb-3 flex-wrap" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active fw-bold" data-bs-toggle="tab" data-bs-target="#subSupGerDT" type="button">
+              🧼 2.1 Cronograma DT y Reagendamientos
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subSupGerChk" type="button">
+              ✅ 2.2 Control de Supervisión (Checklist)
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subSupGerNov" type="button">
+              ⚠️ 2.3 Novedades y Seguimiento
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-bold" data-bs-toggle="tab" data-bs-target="#subSupGerExt" type="button">
+              🛠️ 2.4 Trabajos Extras
+            </button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+
+          <!-- 2.1 CRONOGRAMA DT -->
+          <div class="tab-pane fade show active" id="subSupGerDT">
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <span class="fw-bold text-dark">🧼 CRONOGRAMA DE DESINFECCIONES TERMINALES Y REAGENDAMIENTOS</span>
+                  <div class="d-flex gap-1 mt-1">
+                    <span class="badge bg-primary" id="gerKpiDtProg">0 Prog.</span>
+                    <span class="badge bg-success" id="gerKpiDtEjec">0 Ejec.</span>
+                    <span class="badge bg-warning text-dark" id="gerKpiDtReag">0 Reag.</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-dark btn-sm fw-bold" data-pdf-sup="DT">🖨️ Emitir PDF DT</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>FECHA PROG.</th><th>CONTRATO</th><th>PISO / ÁREA</th><th>ESTADO</th><th>MOTIVO REAGENDAMIENTO / NUEVA FECHA</th><th>SUPERVISOR</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyGerSupDT"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.2 CHECKLIST AUXILIARES -->
+          <div class="tab-pane fade" id="subSupGerChk">
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <span class="fw-bold text-dark">✅ CONTROL DE SUPERVISIÓN POR AUXILIAR (CHECKLIST)</span>
+                  <div class="mt-1"><span class="badge bg-info text-dark" id="gerKpiChkProm">Promedio: 0%</span></div>
+                </div>
+                <button type="button" class="btn btn-dark btn-sm fw-bold" data-pdf-sup="CHECKLIST">🖨️ Emitir PDF Checklist</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>FECHA</th><th>CONTRATO</th><th>AUXILIAR</th><th>CUMPLIMIENTO</th><th>OBSERVACIONES</th><th>SUPERVISOR</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyGerSupChk"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.3 NOVEDADES Y SEGUIMIENTO -->
+          <div class="tab-pane fade" id="subSupGerNov">
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <span class="fw-bold text-dark">⚠️ NOVEDADES ENCONTRADAS Y SEGUIMIENTO</span>
+                  <div class="d-flex gap-1 mt-1">
+                    <span class="badge bg-danger" id="gerKpiNovAb">0 Abiertas</span>
+                    <span class="badge bg-success" id="gerKpiNovCe">0 Cerradas</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-dark btn-sm fw-bold" data-pdf-sup="NOVEDADES">🖨️ Emitir PDF Novedades</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>HALLAZGO</th><th>CONTRATO</th><th>ÁREA</th><th>DESCRIPCIÓN / CIERRE</th><th>EST. CIERRE</th><th>ESTADO</th><th>FOTO</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyGerSupNov"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2.4 TRABAJOS EXTRAS -->
+          <div class="tab-pane fade" id="subSupGerExt">
+            <div class="panel-blanco">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <div>
+                  <span class="fw-bold text-dark">🛠️ TRABAJOS EXTRAS Y SEGUIMIENTO</span>
+                  <div class="d-flex gap-1 mt-1">
+                    <span class="badge bg-warning text-dark" id="gerKpiExtPen">0 Pendientes</span>
+                    <span class="badge bg-success" id="gerKpiExtCon">0 Concluidos</span>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-dark btn-sm fw-bold" data-pdf-sup="EXTRAS">🖨️ Emitir PDF Extras</button>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover table-erp m-0">
+                  <thead>
+                    <tr>
+                      <th>FECHA POSIBLE</th><th>CONTRATO</th><th>ACTIVIDAD</th><th>RESPONSABLE</th><th>ESTADO</th><th>EJECUCIÓN / OBS.</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyGerSupExt"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
     </div>
   </div>
 

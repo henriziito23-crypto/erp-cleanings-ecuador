@@ -42,6 +42,8 @@ let fotosLocalesInforme = []; // [{ dataUrl, pie }] máx 8, solo en RAM
 let chartArea = null, chartAux = null, chartSup = null, chartTerm = null;
 let chartAtpPuntos = null, chartAtpAreas = null;
 let mapaContratosPorSupervisor = {}; // { supervisor_id: Set([contrato_id, ...]) } 
+let listaSupervisoresGer = [];
+let supGerDT = [], supGerChk = [], supGerNov = [], supGerExt = [];
 document.addEventListener("DOMContentLoaded", async () => {
   const sesion = obtenerSesionActiva();
   if (!sesion || homologarRol(sesion.rol) !== "CONTROL") {
@@ -87,7 +89,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderizarPreviewFotosLocales();
   });
   document.getElementById("btnEmitirInformeGerencial").addEventListener("click", emitirInformeGerencialPDF);
+const hoyISO = hoy.toISOString().split("T")[0];
+  if (document.getElementById("supGerFecha")) document.getElementById("supGerFecha").value = hoyISO;
+  if (document.getElementById("supGerMes")) document.getElementById("supGerMes").value = hoyISO.slice(0, 7);
 
+  document.getElementById("supGerSupervisor")?.addEventListener("change", () => {
+    poblarContratosSupGer();
+    cargarDatosSupervisionGerencial();
+  });
+  document.getElementById("supGerContrato")?.addEventListener("change", cargarDatosSupervisionGerencial);
+  document.getElementById("supGerPeriodo")?.addEventListener("change", () => {
+    const esMes = document.getElementById("supGerPeriodo").value === "MENSUAL";
+    document.getElementById("supGerFecha").style.display = esMes ? "none" : "block";
+    document.getElementById("supGerMes").style.display = esMes ? "block" : "none";
+    cargarDatosSupervisionGerencial();
+  });
+  document.getElementById("supGerFecha")?.addEventListener("change", cargarDatosSupervisionGerencial);
+  document.getElementById("supGerMes")?.addEventListener("change", cargarDatosSupervisionGerencial);
+  document.getElementById("btnCargarSupGer")?.addEventListener("click", cargarDatosSupervisionGerencial);
+  document.getElementById("btnTabSupervisionGerencial")?.addEventListener("shown.bs.tab", cargarDatosSupervisionGerencial);
+
+  document.getElementById("btnPdfSupConsolidado")?.addEventListener("click", () => emitirPdfSupervisionGerencial("CONSOLIDADO"));
+  document.querySelectorAll("[data-pdf-sup]").forEach(btn => {
+    btn.addEventListener("click", () => emitirPdfSupervisionGerencial(btn.getAttribute("data-pdf-sup")));
+  });
   await cargarContratos();
 });
 
@@ -213,6 +238,16 @@ async function cargarSupervisoresYContratos() {
     const cant = mapaContratosPorSupervisor[s.id]?.size || 0;
     sel.appendChild(new Option(`${s.nombre_completo} (${cant} contratos)`, s.id));
   });
+  listaSupervisoresGer = supervisores;
+  const selSup2 = document.getElementById("supGerSupervisor");
+  if (selSup2) {
+    selSup2.innerHTML = '<option value="TODOS">-- Todos los Supervisores --</option>';
+    supervisores.forEach(s => {
+      const cant = mapaContratosPorSupervisor[s.id]?.size || 0;
+      selSup2.appendChild(new Option(`${s.nombre_completo} (${cant} contratos)`, s.id));
+    });
+    poblarContratosSupGer();
+  }
 }
 
 async function alCambiarSupervisorGlobal() {
@@ -999,4 +1034,208 @@ function exportarExcelConsolidadoMes() {
   const wb = window.XLSX.utils.book_new();
   window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.aoa_to_sheet(aoa), "Consolidado_Limpieza");
   window.XLSX.writeFile(wb, `CL-OP-0030_${contrato.codigo_contrato}_${mesISO}.xlsx`);
+}
+// =====================================================================
+// PESTAÑA 2: SUPERVISIÓN GERENCIAL (DIARIO / SEMANAL / MENSUAL + PDF)
+// =====================================================================
+function poblarContratosSupGer() {
+  const supId = document.getElementById("supGerSupervisor")?.value || "TODOS";
+  const selCont = document.getElementById("supGerContrato");
+  if (!selCont) return;
+
+  const idsPermitidos = supId === "TODOS" ? null : (mapaContratosPorSupervisor[supId] || new Set());
+  const filtrados = idsPermitidos
+    ? listaContratos.filter(c => idsPermitidos.has(String(c.id)))
+    : listaContratos;
+
+  selCont.innerHTML = `<option value="TODOS">-- Todos (${filtrados.length} contratos) --</option>`;
+  filtrados.forEach(c => {
+    selCont.appendChild(new Option(`${c.nombre_cliente} [${c.codigo_contrato}]`, c.id));
+  });
+}
+
+function obtenerRangoSupGer() {
+  const tipo = document.getElementById("supGerPeriodo")?.value || "SEMANAL";
+  const fechaRef = document.getElementById("supGerFecha")?.value || new Date().toISOString().split("T")[0];
+  const mesRef = document.getElementById("supGerMes")?.value || fechaRef.slice(0, 7);
+
+  if (tipo === "DIARIO") return { tipo, inicio: fechaRef, fin: fechaRef, etiqueta: `DIARIO (${formatearFechaLatam(fechaRef)})` };
+  if (tipo === "MENSUAL") {
+    const [a, m] = mesRef.split("-").map(Number);
+    const ult = new Date(a, m, 0).getDate();
+    return { tipo, inicio: `${mesRef}-01`, fin: `${mesRef}-${String(ult).padStart(2, "0")}`, etiqueta: `MENSUAL (${mesRef})` };
+  }
+  const d = new Date(fechaRef + "T00:00:00");
+  const diffLunes = d.getDay() === 0 ? -6 : 1 - d.getDay();
+  const lunes = new Date(d);
+  lunes.setDate(d.getDate() + diffLunes);
+  const domingo = new Date(lunes);
+  domingo.setDate(lunes.getDate() + 6);
+  const ini = lunes.toISOString().split("T")[0];
+  const fin = domingo.toISOString().split("T")[0];
+  return { tipo, inicio: ini, fin, etiqueta: `SEMANAL (${formatearFechaLatam(ini)} al ${formatearFechaLatam(fin)})` };
+}
+
+function obtenerIdsContratosSupGer() {
+  const supId = document.getElementById("supGerSupervisor")?.value || "TODOS";
+  const contId = document.getElementById("supGerContrato")?.value || "TODOS";
+  if (contId !== "TODOS") return [contId];
+  if (supId !== "TODOS") return Array.from(mapaContratosPorSupervisor[supId] || []);
+  return listaContratos.map(c => c.id);
+}
+
+async function cargarDatosSupervisionGerencial() {
+  const ids = obtenerIdsContratosSupGer();
+  const rango = obtenerRangoSupGer();
+  const lbl = document.getElementById("lblRangoSupGer");
+  if (lbl) lbl.innerText = rango.etiqueta;
+
+  if (ids.length === 0) {
+    supGerDT = []; supGerChk = []; supGerNov = []; supGerExt = [];
+    renderizarTablasSupGer();
+    return;
+  }
+
+  const [rDT, rChk, rNov, rExt] = await Promise.all([
+    supabase.from("sup_cronograma_dt").select("*").in("contrato_id", ids)
+      .gte("fecha_programada", rango.inicio).lte("fecha_programada", rango.fin).order("fecha_programada"),
+    supabase.from("sup_checklist_auxiliares").select("*").in("contrato_id", ids)
+      .gte("fecha", rango.inicio).lte("fecha", rango.fin).order("fecha", { ascending: false }),
+    supabase.from("sup_novedades_seguimiento").select("*").in("contrato_id", ids)
+      .gte("fecha_hallazgo", rango.inicio).lte("fecha_hallazgo", rango.fin).order("fecha_hallazgo", { ascending: false }),
+    supabase.from("sup_trabajos_extras").select("*").in("contrato_id", ids)
+      .gte("fecha_posible", rango.inicio).lte("fecha_posible", rango.fin).order("fecha_posible")
+  ]);
+
+  supGerDT = rDT.data || [];
+  supGerChk = rChk.data || [];
+  supGerNov = rNov.data || [];
+  supGerExt = rExt.data || [];
+  renderizarTablasSupGer();
+}
+
+function renderizarTablasSupGer() {
+  const mapaC = obtenerMapaContratos();
+  const nomC = id => mapaC[String(id)]?.nombre_cliente || "-";
+
+  // 2.1 DT
+  document.getElementById("gerKpiDtProg").innerText = `${supGerDT.filter(x => x.estado === "PROGRAMADA").length} Prog.`;
+  document.getElementById("gerKpiDtEjec").innerText = `${supGerDT.filter(x => x.estado === "EJECUTADA").length} Ejec.`;
+  document.getElementById("gerKpiDtReag").innerText = `${supGerDT.filter(x => x.estado === "REAGENDADA").length} Reag.`;
+  document.getElementById("tbodyGerSupDT").innerHTML = supGerDT.length === 0
+    ? '<tr><td colspan="6" class="text-center text-muted py-3">Sin registros DT en este periodo.</td></tr>'
+    : supGerDT.map(r => `<tr>
+        <td class="text-center fw-bold">${formatearFechaLatam(r.fecha_programada)}</td>
+        <td class="fw-semibold">${nomC(r.contrato_id)}</td>
+        <td><strong>${r.piso}</strong> — ${r.nombre_area}</td>
+        <td class="text-center"><span class="badge ${r.estado === "EJECUTADA" ? "bg-success" : (r.estado === "REAGENDADA" ? "bg-warning text-dark" : "bg-primary")}">${r.estado}</span></td>
+        <td>${r.estado === "REAGENDADA" ? `<strong class="text-danger">${r.motivo_reagendamiento || "-"}</strong> (Nueva: ${formatearFechaLatam(r.fecha_reagendada)})` : (r.observaciones || "-")}</td>
+        <td class="text-center">${r.supervisor_nombre || "-"}</td>
+      </tr>`).join("");
+
+  // 2.2 Checklist
+  const promChk = supGerChk.length > 0
+    ? Math.round(supGerChk.reduce((a, b) => a + Number(b.porcentaje_cumplimiento || 0), 0) / supGerChk.length)
+    : 0;
+  document.getElementById("gerKpiChkProm").innerText = `Promedio: ${promChk}% (${supGerChk.length} eval.)`;
+  document.getElementById("tbodyGerSupChk").innerHTML = supGerChk.length === 0
+    ? '<tr><td colspan="6" class="text-center text-muted py-3">Sin evaluaciones en este periodo.</td></tr>'
+    : supGerChk.map(r => `<tr>
+        <td class="text-center fw-bold">${formatearFechaLatam(r.fecha)}</td>
+        <td class="fw-semibold">${nomC(r.contrato_id)}</td>
+        <td class="fw-bold">${r.auxiliar_nombre}</td>
+        <td class="text-center"><span class="badge ${Number(r.porcentaje_cumplimiento) >= 85 ? "bg-success" : "bg-warning text-dark"}">${r.porcentaje_cumplimiento}%</span></td>
+        <td>${r.observaciones || "Sin novedades"}</td>
+        <td class="text-center">${r.supervisor_nombre || "-"}</td>
+      </tr>`).join("");
+
+  // 2.3 Novedades
+  document.getElementById("gerKpiNovAb").innerText = `${supGerNov.filter(x => x.estado !== "CERRADA").length} Abiertas`;
+  document.getElementById("gerKpiNovCe").innerText = `${supGerNov.filter(x => x.estado === "CERRADA").length} Cerradas`;
+  document.getElementById("tbodyGerSupNov").innerHTML = supGerNov.length === 0
+    ? '<tr><td colspan="7" class="text-center text-muted py-3">Sin novedades en este periodo.</td></tr>'
+    : supGerNov.map(r => `<tr>
+        <td class="text-center fw-bold">${formatearFechaLatam(r.fecha_hallazgo)}</td>
+        <td class="fw-semibold">${nomC(r.contrato_id)}</td>
+        <td>${r.area_ubicacion || "-"}</td>
+        <td>${r.descripcion}${r.observacion_cierre ? `<div class="text-success small fw-bold">Cierre: ${r.observacion_cierre}</div>` : ""}</td>
+        <td class="text-center">${formatearFechaLatam(r.fecha_estimada_cierre) || "-"}</td>
+        <td class="text-center"><span class="badge ${r.estado === "CERRADA" ? "bg-success" : "bg-danger"}">${r.estado}</span></td>
+        <td class="text-center">${r.foto_url ? `<a href="${r.foto_url}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2">📷 Ver</a>` : "-"}</td>
+      </tr>`).join("");
+
+  // 2.4 Trabajos Extras
+  document.getElementById("gerKpiExtPen").innerText = `${supGerExt.filter(x => x.estado !== "CONCLUIDO").length} Pendientes`;
+  document.getElementById("gerKpiExtCon").innerText = `${supGerExt.filter(x => x.estado === "CONCLUIDO").length} Concluidos`;
+  document.getElementById("tbodyGerSupExt").innerHTML = supGerExt.length === 0
+    ? '<tr><td colspan="6" class="text-center text-muted py-3">Sin trabajos extras en este periodo.</td></tr>'
+    : supGerExt.map(r => `<tr>
+        <td class="text-center fw-bold">${formatearFechaLatam(r.fecha_posible)}</td>
+        <td class="fw-semibold">${nomC(r.contrato_id)}</td>
+        <td class="fw-bold">${r.actividad}</td>
+        <td class="text-center">${r.responsable || "-"}</td>
+        <td class="text-center"><span class="badge ${r.estado === "CONCLUIDO" ? "bg-success" : "bg-warning text-dark"}">${r.estado}</span></td>
+        <td>${r.fecha_ejecucion ? `Ejecutado: ${formatearFechaLatam(r.fecha_ejecucion)}` : (r.observaciones || "-")}</td>
+      </tr>`).join("");
+}
+
+function emitirPdfSupervisionGerencial(modulo) {
+  const rango = obtenerRangoSupGer();
+  const selSup = document.getElementById("supGerSupervisor");
+  const selCont = document.getElementById("supGerContrato");
+  const nomSup = selSup?.options[selSup.selectedIndex]?.text || "TODOS";
+  const nomCont = selCont?.options[selCont.selectedIndex]?.text || "TODOS";
+  const mapaC = obtenerMapaContratos();
+  const nomC = id => mapaC[String(id)]?.nombre_cliente || "-";
+
+  let contenido = "";
+  if (modulo === "DT" || modulo === "CONSOLIDADO") {
+    contenido += `<h4>1. CRONOGRAMA DE DESINFECCIONES TERMINALES Y REAGENDAMIENTOS (${supGerDT.length})</h4>
+      <table><thead><tr><th>Fecha</th><th>Contrato</th><th>Piso / Área</th><th>Estado</th><th>Motivo / Detalle</th></tr></thead><tbody>
+      ${supGerDT.map(r => `<tr><td>${formatearFechaLatam(r.fecha_programada)}</td><td>${nomC(r.contrato_id)}</td><td>${r.piso} — ${r.nombre_area}</td><td><strong>${r.estado}</strong></td><td>${r.estado === "REAGENDADA" ? `${r.motivo_reagendamiento || "-"} (Nueva: ${formatearFechaLatam(r.fecha_reagendada)})` : (r.observaciones || "-")}</td></tr>`).join("") || '<tr><td colspan="5">Sin registros</td></tr>'}
+      </tbody></table>`;
+  }
+  if (modulo === "CHECKLIST" || modulo === "CONSOLIDADO") {
+    contenido += `<h4>2. CONTROL DE SUPERVISIÓN POR AUXILIAR (${supGerChk.length})</h4>
+      <table><thead><tr><th>Fecha</th><th>Contrato</th><th>Auxiliar</th><th>Cumplimiento</th><th>Observaciones</th></tr></thead><tbody>
+      ${supGerChk.map(r => `<tr><td>${formatearFechaLatam(r.fecha)}</td><td>${nomC(r.contrato_id)}</td><td>${r.auxiliar_nombre}</td><td><strong>${r.porcentaje_cumplimiento}%</strong></td><td>${r.observaciones || "-"}</td></tr>`).join("") || '<tr><td colspan="5">Sin registros</td></tr>'}
+      </tbody></table>`;
+  }
+  if (modulo === "NOVEDADES" || modulo === "CONSOLIDADO") {
+    contenido += `<h4>3. NOVEDADES Y SEGUIMIENTO (${supGerNov.length})</h4>
+      <table><thead><tr><th>Hallazgo</th><th>Contrato</th><th>Área</th><th>Descripción / Cierre</th><th>Estado</th></tr></thead><tbody>
+      ${supGerNov.map(r => `<tr><td>${formatearFechaLatam(r.fecha_hallazgo)}</td><td>${nomC(r.contrato_id)}</td><td>${r.area_ubicacion || "-"}</td><td>${r.descripcion}${r.observacion_cierre ? ` | Cierre: ${r.observacion_cierre}` : ""}</td><td><strong>${r.estado}</strong></td></tr>`).join("") || '<tr><td colspan="5">Sin registros</td></tr>'}
+      </tbody></table>`;
+  }
+  if (modulo === "EXTRAS" || modulo === "CONSOLIDADO") {
+    contenido += `<h4>4. TRABAJOS EXTRAS (${supGerExt.length})</h4>
+      <table><thead><tr><th>Fecha Posible</th><th>Contrato</th><th>Actividad</th><th>Responsable</th><th>Estado</th></tr></thead><tbody>
+      ${supGerExt.map(r => `<tr><td>${formatearFechaLatam(r.fecha_posible)}</td><td>${nomC(r.contrato_id)}</td><td>${r.actividad}</td><td>${r.responsable || "-"}</td><td><strong>${r.estado}</strong></td></tr>`).join("") || '<tr><td colspan="5">Sin registros</td></tr>'}
+      </tbody></table>`;
+  }
+
+  const w = window.open("", "_blank");
+  if (!w) return alert("⚠️ Permite ventanas emergentes para emitir el PDF.");
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+    <title>Informe Supervisión ${modulo} - ${rango.etiqueta}</title>
+    <style>
+      @page { size: A4 portrait; margin: 12mm; }
+      body { font-family: Arial, sans-serif; color: #0f172a; font-size: 10.5px; margin: 0; padding: 10px; }
+      .no-print { text-align: right; margin-bottom: 10px; }
+      .box { border: 1px solid #cbd5e1; background: #f8fafc; padding: 8px 10px; border-radius: 6px; margin-bottom: 12px; }
+      h3 { margin: 0 0 4px; color: #0284c7; } h4 { margin: 12px 0 4px; font-size: 11px; text-transform: uppercase; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+      th, td { border: 1px solid #334155; padding: 4px 6px; font-size: 9.5px; text-align: left; }
+      th { background: #0f172a; color: #fff; text-align: center; }
+      @media print { .no-print { display: none; } body { padding: 0; } }
+    </style></head><body>
+    <div class="no-print"><button onclick="window.print()" style="padding:8px 16px;background:#0f172a;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button></div>
+    <h3>INFORME DE SUPERVISIÓN OPERATIVA — CLEANINGS ECUADOR</h3>
+    <div class="box">
+      <strong>Supervisor:</strong> ${nomSup} &nbsp;|&nbsp; <strong>Contrato:</strong> ${nomCont}<br>
+      <strong>Periodo:</strong> ${rango.etiqueta} &nbsp;|&nbsp; <strong>Fecha Emisión:</strong> ${new Date().toLocaleDateString("es-EC")}
+    </div>
+    ${contenido}
+  </body></html>`);
+  w.document.close();
 }

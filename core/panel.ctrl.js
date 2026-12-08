@@ -243,7 +243,7 @@ async function validarIngresoPIN(e) {
     if (!tieneQR) {
       btn.disabled = false;
       btn.innerText = "🔐 Validar Acceso al ERP";
-      err.innerText = "⛔ ACCESO RESTRINGIDO:\nDebe ingresar escaneando el código QR físico del área para auditar o consultar métricas.";
+      err.innerText = "⛔ ACCESO RESTRINGIDO:\nDebe ingresar escaneando el código QR físico del área para auditar o usar la pestaña Admin / Sup. con correo.";
       err.style.display = "block";
       input.value = "";
       return;
@@ -312,9 +312,13 @@ async function validarIngresoCorreo(e) {
 
     if (rol === "SUPERVISOR") {
       if (!tieneQR) {
-        await supabase.auth.signOut();
-        throw new Error("⛔ ACCESO RESTRINGIDO:\nDebe ingresar escaneando el código QR físico del área.");
+        // ✅ Ingreso administrativo directo al Módulo de Supervisión (sin exigir QR)
+        sessionStorage.removeItem("erp_vista_activa");
+        guardarSesionActiva(usuario, parametrosQR);
+        window.location.href = "./modulo-supervision/views/supervision.html";
+        return;
       }
+
       const contratosAsignados = await obtenerContratosAutorizados(usuario.id, rol);
       const codigosPermitidos = contratosAsignados.map(c => c.codigo_contrato.toUpperCase());
       if (parametrosQR.contrato && !codigosPermitidos.includes(parametrosQR.contrato.toUpperCase())) {
@@ -335,6 +339,7 @@ async function validarIngresoCorreo(e) {
     err.style.display = "block";
   }
 }
+
 
 async function enrutarSegunRol(sesion, esRetornoDeSubvista) {
   document.getElementById("contenedorTarjetaERP").classList.add("erp-expanded");
