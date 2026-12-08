@@ -143,7 +143,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("admSelUsuarioRegistrado").addEventListener("change", alSeleccionarUsuarioDelContrato);
   document.getElementById("formAsignarRolPin").addEventListener("submit", guardarRolYPinDeUsuario);
-
+  document.getElementById("btnVincularSupContrato")?.addEventListener("click", vincularSupervisorExistenteAContrato);
   // Eventos de QRs
   document.getElementById("qrSelPiso").addEventListener("change", poblarAreasModalQR);
   document.getElementById("btnGenerarImagenQR").addEventListener("click", mostrarQRGenerado);
@@ -878,6 +878,7 @@ async function cargarUsuariosRegistradosEnContrato(contratoId, nombreCliente) {
   });
 
   cacheUsuariosContratoActual = usuariosContrato || [];
+  await cargarComboSupervisoresGlobales();
 
   const selUser = document.getElementById("admSelUsuarioRegistrado");
   selUser.innerHTML = "";
@@ -941,6 +942,67 @@ async function cargarUsuariosRegistradosEnContrato(contratoId, nombreCliente) {
 
     tbodyUsers.appendChild(tr);
   });
+}
+async function cargarComboSupervisoresGlobales() {
+  const sel = document.getElementById("admSelSupervisorGlobal");
+  if (!sel) return;
+
+  sel.innerHTML = '<option value="">Cargando supervisores...</option>';
+
+  try {
+    const { data: todos, error } = await supabase.rpc("listar_usuarios_asistencia", {
+      p_contrato_id: null
+    });
+
+    if (error) throw error;
+
+    const idsYaEnContrato = new Set(cacheUsuariosContratoActual.map(u => u.id));
+    const supervisoresDisponibles = (todos || []).filter(
+      u => homologarRol(u.rol) === "SUPERVISOR" && !idsYaEnContrato.has(u.id)
+    );
+
+    if (supervisoresDisponibles.length === 0) {
+      sel.innerHTML = '<option value="">Todos los supervisores activos ya están vinculados a este contrato</option>';
+      return;
+    }
+
+    sel.innerHTML = '<option value="">-- Seleccione un supervisor para vincular a este contrato --</option>';
+    supervisoresDisponibles.forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = `${s.nombre_completo} (${s.cargo_etiqueta || "SUPERVISOR"})`;
+      sel.appendChild(opt);
+    });
+  } catch (err) {
+    console.error("Error cargando supervisores globales:", err);
+    sel.innerHTML = '<option value="">Error al cargar supervisores</option>';
+  }
+}
+
+async function vincularSupervisorExistenteAContrato() {
+  const selContrato = document.getElementById("admSelContratoMaestro");
+  const optContrato = selContrato.options[selContrato.selectedIndex];
+  const supId = document.getElementById("admSelSupervisorGlobal")?.value;
+
+  if (!optContrato || !optContrato.dataset.contratoId || !supId) {
+    alert("Seleccione primero un supervisor de la lista.");
+    return;
+  }
+
+  const contratoId = optContrato.dataset.contratoId;
+  const { error } = await supabase
+    .from("trazabilidad_contrato_supervisores")
+    .upsert([{ contrato_id: contratoId, supervisor_id: supId }], {
+      onConflict: "contrato_id,supervisor_id"
+    });
+
+  if (error) {
+    alert("Error al vincular supervisor: " + error.message);
+    return;
+  }
+
+  mostrarFeedbackAdmin(`✓ Supervisor vinculado a ${optContrato.dataset.nombreCliente} con su mismo PIN.`);
+  await cargarUsuariosRegistradosEnContrato(contratoId, optContrato.dataset.nombreCliente);
 }
 
 function alSeleccionarUsuarioDelContrato() {

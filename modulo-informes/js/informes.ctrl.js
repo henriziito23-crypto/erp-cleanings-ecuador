@@ -41,7 +41,7 @@ let fotosLocalesInforme = []; // [{ dataUrl, pie }] máx 8, solo en RAM
 
 let chartArea = null, chartAux = null, chartSup = null, chartTerm = null;
 let chartAtpPuntos = null, chartAtpAreas = null;
-
+let mapaContratosPorSupervisor = {}; // { supervisor_id: Set([contrato_id, ...]) } 
 document.addEventListener("DOMContentLoaded", async () => {
   const sesion = obtenerSesionActiva();
   if (!sesion || homologarRol(sesion.rol) !== "CONTROL") {
@@ -70,7 +70,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("infSelMes").addEventListener("change", cargarDatosMensuales);
   document.getElementById("btnCargarInforme").addEventListener("click", cargarDatosMensuales);
-
+  document.getElementById("infFiltroSupervisorGlobal")?.addEventListener("change", alCambiarSupervisorGlobal);
   document.getElementById("infFiltroPiso").addEventListener("change", poblarComboAreasVista);
   document.getElementById("infFiltroArea").addEventListener("change", renderizarTablaAreaIndividual);
   document.getElementById("radarSelSupervisor").addEventListener("change", renderizarRadarPrecaucion);
@@ -173,9 +173,70 @@ async function cargarContratos() {
   });
 
   actualizarTextoBotonContratos();
+  await cargarSupervisoresYContratos();
   if (listaContratos.length > 0) await cargarDatosMensuales();
 }
+async function cargarSupervisoresYContratos() {
+  const sel = document.getElementById("infFiltroSupervisorGlobal");
+  if (!sel) return;
 
+  const [resUsu, resPuente] = await Promise.all([
+    supabase.rpc("listar_usuarios_asistencia", { p_contrato_id: null }),
+    supabase.from("trazabilidad_contrato_supervisores").select("contrato_id, supervisor_id")
+  ]);
+
+  const supervisores = (resUsu.data || []).filter(u => homologarRol(u.rol) === "SUPERVISOR");
+  mapaContratosPorSupervisor = {};
+
+  supervisores.forEach(s => {
+    mapaContratosPorSupervisor[s.id] = new Set();
+    if (s.contrato_base_id) mapaContratosPorSupervisor[s.id].add(String(s.contrato_base_id));
+  });
+
+  // Sumar contratos asignados en la tabla puente multi-contrato
+  (resPuente.data || []).forEach(p => {
+    if (!mapaContratosPorSupervisor[p.supervisor_id]) {
+      mapaContratosPorSupervisor[p.supervisor_id] = new Set();
+    }
+    mapaContratosPorSupervisor[p.supervisor_id].add(String(p.contrato_id));
+  });
+
+  // Sumar si algún contrato lo tiene como supervisor_id directo
+  listaContratos.forEach(c => {
+    if (c.supervisor_id && mapaContratosPorSupervisor[c.supervisor_id]) {
+      mapaContratosPorSupervisor[c.supervisor_id].add(String(c.id));
+    }
+  });
+
+  sel.innerHTML = '<option value="">-- Todos / Selección Manual --</option>';
+  supervisores.forEach(s => {
+    const cant = mapaContratosPorSupervisor[s.id]?.size || 0;
+    sel.appendChild(new Option(`${s.nombre_completo} (${cant} contratos)`, s.id));
+  });
+}
+
+async function alCambiarSupervisorGlobal() {
+  const supId = document.getElementById("infFiltroSupervisorGlobal").value;
+  if (!supId) return; // Si vuelve a "Manual", deja los checks como el usuario los tenga
+
+  const idsPermitidos = mapaContratosPorSupervisor[supId] || new Set();
+  let marcados = 0;
+
+  document.querySelectorAll(".chk-contrato-inf").forEach(cb => {
+    const pertenece = idsPermitidos.has(String(cb.value));
+    cb.checked = pertenece;
+    if (pertenece) marcados++;
+  });
+
+  actualizarTextoBotonContratos();
+
+  if (marcados === 0) {
+    alert("⚠️ Este supervisor no tiene contratos activos vinculados todavía.");
+    return;
+  }
+
+  await cargarDatosMensuales();
+}
 async function cargarDatosMensuales() {
   const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
@@ -370,7 +431,11 @@ function renderizarRadarPrecaucion() {
   const labelsSup = [], dataSup = [], resumenDT = [];
 
   areasContratoActual.forEach(a => {
-    const regsArea = registrosMesActual.filter(r => r.piso === a.piso && r.nombre_area === a.nombre_area);
+    const regsArea = registrosMesActual.filter(r =>
+      String(r.contrato_id) === String(a.contrato_id) &&
+      r.piso === a.piso &&
+      r.nombre_area === a.nombre_area
+    );
     const dtArea = regsArea.filter(r => (r.tipo_limpieza || "").toUpperCase().includes("TERMINAL"));
     const firmasArea = regsArea.filter(r => {
       const s = nombreSupervisorLimpio(r.revisado_por_nombre);

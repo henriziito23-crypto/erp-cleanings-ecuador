@@ -62,10 +62,16 @@
     <div class="tab-content">
       <div class="tab-pane fade show active" id="tabOperaciones">
 
-        <!-- BARRA GLOBAL DE FILTROS + EXPORTACIÓN MASIVA -->
+<!-- BARRA GLOBAL DE FILTROS + EXPORTACIÓN MASIVA -->
         <div class="panel-blanco mb-3">
           <div class="row g-2 align-items-end">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
+              <label class="form-label small fw-bold text-primary m-0">👷 Filtrar por Supervisor:</label>
+              <select class="form-select form-select-sm fw-bold border-primary" id="infFiltroSupervisorGlobal">
+                <option value="">-- Todos / Selección Manual --</option>
+              </select>
+            </div>
+            <div class="col-12 col-md-3">
               <label class="form-label small fw-bold text-primary m-0">🏢 Contrato(s) / Cliente(s) *</label>
               <div class="dropdown">
                 <button
@@ -90,12 +96,10 @@
               <label class="form-label small fw-bold text-primary m-0">📅 Mes de Análisis *</label>
               <input type="month" class="form-control form-control-sm fw-bold border-primary" id="infSelMes">
             </div>
-            <div class="col-6 col-md-2">
-              <button type="button" class="btn btn-primary btn-sm w-100 fw-bold" id="btnCargarInforme">🔄 Actualizar Datos</button>
-            </div>
-            <div class="col-12 col-md-4 d-flex gap-2">
-              <button type="button" class="btn btn-dark btn-sm w-50 fw-bold shadow-sm" id="btnExportarPDFMasivo">🖨️ PDF Todo el Mes</button>
-              <button type="button" class="btn btn-success btn-sm w-50 fw-bold shadow-sm" id="btnExportarExcelMasivo">📥 Excel Todo el Mes</button>
+            <div class="col-6 col-md-4 d-flex gap-1">
+              <button type="button" class="btn btn-primary btn-sm fw-bold" id="btnCargarInforme" title="Actualizar Datos">🔄</button>
+              <button type="button" class="btn btn-dark btn-sm flex-grow-1 fw-bold shadow-sm" id="btnExportarPDFMasivo">🖨️ PDF Mes</button>
+              <button type="button" class="btn btn-success btn-sm flex-grow-1 fw-bold shadow-sm" id="btnExportarExcelMasivo">📥 Excel Mes</button>
             </div>
           </div>
         </div>
