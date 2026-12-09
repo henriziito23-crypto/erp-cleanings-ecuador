@@ -500,8 +500,12 @@ async function registrarMarcacionTimestamp(e) {
     const esBH = turnoDiaHoy && turnoDiaHoy.codigo_turno === "BH";
     const hProgEnt = turnoDiaHoy ? turnoDiaHoy.hora_entrada : "07:00";
     const hProgSal = turnoDiaHoy ? turnoDiaHoy.hora_salida : "13:00";
-    const horasTurnoBase = esBH ? 99 : (turnoDiaHoy ? Number(turnoDiaHoy.horas_turno_base || 8) : 8);
-
+   const horasTurnoBase = esBH
+  ? 99
+  : (turnoDiaHoy
+      ? (turnoDiaHoy.codigo_turno === "LIBRE" ? 0 : Number(turnoDiaHoy.horas_turno_base ?? 8))
+      : 8);
+      
     if (evento === "ENTRADA") {
       const { error: errEnt } = await supabase
         .from("asistencia_marcaciones")
@@ -678,11 +682,16 @@ async function registrarMarcacionTimestamp(e) {
       if (errSal) throw errSal;
 
       // 2. Si generó pago adicional (Feriado, Exceso >160h o Extra >30min), enviarlo a Pestaña 4
-      if (payloadAdicional) {
-        await supabase
-          .from("asistencia_horas_adicionales")
-          .insert([payloadAdicional]);
-      }
+if (payloadAdicional) {
+  const { error: errAdic } = await supabase
+    .from("asistencia_horas_adicionales")
+    .insert([payloadAdicional]);
+
+  if (errAdic) {
+    console.error("Error enviando horas a Nómina:", errAdic);
+    alert("⚠️ Salida guardada, pero falló el envío a Nómina: " + errAdic.message);
+  }
+}
 
       document.getElementById("lblMensajeExito").innerText = `✓ SALIDA REGISTRADA: ${usuarioValidado.nombre_completo} (${horaActual}) — Total turno: ${horasReales}h.`;
     }

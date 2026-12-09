@@ -64,6 +64,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const hoyISO = new Date().toISOString().split("T")[0];
   document.getElementById("supFecha").value = hoyISO;
+  if (document.getElementById("supNovFechaInicio")) document.getElementById("supNovFechaInicio").value = hoyISO;
+if (document.getElementById("supNovFechaFin")) document.getElementById("supNovFechaFin").value = hoyISO;
+
   document.getElementById("gasFecha").value = hoyISO;
  const inpFechaSrv = document.getElementById("txtFechaAsignacionSrv");
   if (inpFechaSrv) inpFechaSrv.value = hoyISO;
@@ -426,7 +429,7 @@ async function agregarPersonalAlServicio(e) {
     return;
   }
 
-  // 2. Actualizar calendario del auxiliar que sale al servicio (conservando su turno base real)
+  // 2. Actualizar calendario del auxiliar que sale al servicio (CELESTE, conservando su turno base real)
   const contratoBaseId = u.contrato_base_id || srv.contrato_origen_id || null;
   if (contratoBaseId) {
     const { data: turnoPrev } = await supabase
@@ -437,18 +440,17 @@ async function agregarPersonalAlServicio(e) {
       .maybeSingle();
 
     await supabase.from("asistencia_turnos").upsert([{
-        contrato_id: contratoBaseId,
-        usuario_id: uCubre.id,
-        fecha: fechaSrv,
-        codigo_turno: "CUBRE",
-        hora_entrada: turnoCubrePrev?.hora_entrada || turnoPrev?.hora_entrada || "07:00",
-        hora_salida: turnoPrev?.hora_salida || turnoCubrePrev?.hora_salida || "15:30",
-        horas_turno_base: turnoCubrePrev?.horas_turno_base ?? turnoPrev?.horas_turno_base ?? 8,
-        estado_calendario: "CUBRIENDO_TURNO",
-        reemplaza_a_usuario_id: u.id,
-        observacion: `Cubre a ${u.nombre_completo} (en ${srv.codigo_servicio})`
-      }], { onConflict: "usuario_id,fecha" });
-      
+      contrato_id: contratoBaseId,
+      usuario_id: u.id,
+      fecha: fechaSrv,
+      codigo_turno: "SRV",
+      hora_entrada: turnoPrev?.hora_entrada || "07:00",
+      hora_salida: turnoPrev?.hora_salida || "15:30",
+      horas_turno_base: turnoPrev ? Number(turnoPrev.horas_turno_base ?? 0) : 0,
+      estado_calendario: "EN_SERVICIO",
+      observacion: `Servicio ${srv.codigo_servicio} (${srv.cliente_nombre})`
+    }], { onConflict: "usuario_id,fecha" });
+
     // 3. Si hay compañero que cubre/dobla, marcarlo en VERDE y notificar a Nómina
     const uCubre = cubreId ? listaTodosUsuarios.find(x => x.id === cubreId) : null;
     if (uCubre) {
@@ -464,9 +466,9 @@ async function agregarPersonalAlServicio(e) {
         usuario_id: uCubre.id,
         fecha: fechaSrv,
         codigo_turno: "CUBRE",
-        hora_entrada: turnoCubrePrev?.hora_entrada || "07:00",
-        hora_salida: "19:00",
-        horas_turno_base: turnoCubrePrev?.horas_turno_base ?? 6,
+        hora_entrada: turnoCubrePrev?.hora_entrada || turnoPrev?.hora_entrada || "07:00",
+        hora_salida: turnoPrev?.hora_salida || turnoCubrePrev?.hora_salida || "19:00",
+        horas_turno_base: turnoCubrePrev?.horas_turno_base ?? turnoPrev?.horas_turno_base ?? 8,
         estado_calendario: "CUBRIENDO_TURNO",
         reemplaza_a_usuario_id: u.id,
         observacion: `Cubre a ${u.nombre_completo} (en ${srv.codigo_servicio})`
@@ -1051,25 +1053,31 @@ async function cargarPanelSupervision() {
   const fecha = document.getElementById("supFecha").value;
   if (!contratoId || !fecha) return;
 
-  const { data: users } = await supabase.rpc("listar_usuarios_asistencia", {
+  const { data: users, error: errUsers } = await supabase.rpc("listar_usuarios_asistencia", {
     p_contrato_id: contratoId
   });
+
+  if (errUsers) {
+    console.error("Error listando usuarios en supervisión:", errUsers.message);
+  }
 
   usuariosContrato = users || [];
 
   ["supSrvAuxiliarSale", "supNovTitular"].forEach(id => {
     const el = document.getElementById(id);
+    if (!el) return;
     el.innerHTML = "";
     usuariosContrato.forEach(u => el.appendChild(new Option(u.nombre_completo, u.id)));
   });
-  await cargarSubmodulosContratosFijos(contratoId);
-
 
   ["supSrvAuxiliarCubre", "supNovReemplazo"].forEach(id => {
     const el = document.getElementById(id);
+    if (!el) return;
     el.innerHTML = '<option value="">-- Sin reemplazo --</option>';
     usuariosContrato.forEach(u => el.appendChild(new Option(u.nombre_completo, u.id)));
   });
+
+  await cargarSubmodulosContratosFijos(contratoId);
 
   const [{ data: turnos }, { data: marcaciones }] = await Promise.all([
     supabase.from("asistencia_turnos").select("*").eq("contrato_id", contratoId).eq("fecha", fecha),
@@ -1085,7 +1093,7 @@ async function cargarPanelSupervision() {
   tbody.innerHTML = "";
 
   if (usuariosContrato.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-3">No hay auxiliares registrados en este contrato.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">No hay auxiliares registrados en este contrato.</td></tr>';
     return;
   }
 
@@ -1100,22 +1108,71 @@ async function cargarPanelSupervision() {
       semaforoHTML = `<span class="badge cal-permiso">${t.estado_calendario}</span>`;
     }
 
+    const hEntProg = t && t.hora_entrada ? String(t.hora_entrada).slice(0, 5) : "";
+    const hSalProg = t && t.hora_salida ? String(t.hora_salida).slice(0, 5) : "";
+    const horarioPrevisto = (hEntProg || hSalProg) ? `${hEntProg || "--:--"} - ${hSalProg || "--:--"}` : "-";
+
+    const horaInTxt = m && m.hora_real_entrada ? String(m.hora_real_entrada).slice(0, 5) : "-";
+    const horaOutTxt = m && m.hora_real_salida ? String(m.hora_real_salida).slice(0, 5) : "-";
+
+    const urlFotoIn = m ? (m.foto_timestamp_url || m.foto_entrada_url || "") : "";
+    const urlFotoOut = m ? (m.foto_salida_url || "") : "";
+
     const tr = document.createElement("tr");
     tr.innerHTML = `
       <td class="fw-bold text-dark">${u.nombre_completo}</td>
-      <td class="text-center"><span class="badge bg-dark">${t ? t.estado_calendario : "SIN TURNO"}</span></td>
-      <td class="text-center fw-bold">${t ? `${t.hora_entrada.slice(0, 5)} - ${t.hora_salida.slice(0, 5)}` : "-"}</td>
+      <td class="text-center"><span class="badge bg-dark">${t ? (t.estado_calendario || "NORMAL") : "SIN TURNO"}</span></td>
+      <td class="text-center fw-bold">${horarioPrevisto}</td>
       <td class="text-center">${semaforoHTML}</td>
-      <td class="text-center fw-bold text-success">${m && m.hora_real_entrada ? m.hora_real_entrada.slice(0, 5) : "-"}</td>
-      <td class="text-center fw-bold text-danger">${m && m.hora_real_salida ? m.hora_real_salida.slice(0, 5) : "-"}</td>
-      <td class="text-center">
-        ${m && m.foto_timestamp_url ? `<a href="${m.foto_timestamp_url}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2">📷 Ver Foto</a>` : "-"}
-      </td>
+      <td class="text-center fw-bold text-success">${horaInTxt}</td>
+      <td class="text-center fw-bold text-danger">${horaOutTxt}</td>
+      <td class="text-center" data-col="foto-in"></td>
+      <td class="text-center" data-col="foto-out"></td>
     `;
+
+    const celdaIn = tr.querySelector('[data-col="foto-in"]');
+    if (urlFotoIn) {
+      const btnIn = document.createElement("button");
+      btnIn.type = "button";
+      btnIn.className = "btn btn-sm btn-outline-success py-0 px-2 fw-bold";
+      btnIn.textContent = "📷 IN";
+      btnIn.addEventListener("click", () => {
+        abrirModalFotoSupervision(urlFotoIn, `Foto Ingreso — ${u.nombre_completo}`, `${fecha} (${horaInTxt})`);
+      });
+      celdaIn.appendChild(btnIn);
+    } else {
+      celdaIn.textContent = "-";
+    }
+
+    const celdaOut = tr.querySelector('[data-col="foto-out"]');
+    if (urlFotoOut) {
+      const btnOut = document.createElement("button");
+      btnOut.type = "button";
+      btnOut.className = "btn btn-sm btn-outline-danger py-0 px-2 fw-bold";
+      btnOut.textContent = "📷 OUT";
+      btnOut.addEventListener("click", () => {
+        abrirModalFotoSupervision(urlFotoOut, `Foto Salida — ${u.nombre_completo}`, `${fecha} (${horaOutTxt})`);
+      });
+      celdaOut.appendChild(btnOut);
+    } else {
+      celdaOut.textContent = "-";
+    }
+
     tbody.appendChild(tr);
   });
 }
 
+function abrirModalFotoSupervision(urlFoto, titulo = "Evidencia Fotográfica", subtitulo = "") {
+  if (!urlFoto) return;
+  const modalEl = document.getElementById("modalVisorFotoSupervision");
+  document.getElementById("modalFotoSupTitulo").innerText = titulo;
+  document.getElementById("imgModalFotoSup").src = urlFoto;
+  document.getElementById("modalFotoSupSubtitulo").innerText = subtitulo;
+  document.getElementById("linkFotoSupOriginal").href = urlFoto;
+  if (modalEl && window.bootstrap) {
+    window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+}
 async function crearServicioYReasignarPersonal(e) {
   e.preventDefault();
   const contratoId = document.getElementById("supContrato").value;
@@ -1201,11 +1258,17 @@ async function crearServicioYReasignarPersonal(e) {
 async function registrarPermisoOCambioSupervision(e) {
   e.preventDefault();
   const contratoId = document.getElementById("supContrato").value;
-  const fecha = document.getElementById("supFecha").value;
+  const fechaInicio = document.getElementById("supNovFechaInicio")?.value || document.getElementById("supFecha").value;
+  const fechaFin = document.getElementById("supNovFechaFin")?.value || fechaInicio;
   const tipo = document.getElementById("supNovTipo").value;
   const titularId = document.getElementById("supNovTitular").value;
   const reemplazoId = document.getElementById("supNovReemplazo").value || null;
   const desc = document.getElementById("supNovDesc").value.trim();
+
+  if (fechaFin < fechaInicio) {
+    alert("La Fecha Fin no puede ser anterior a la Fecha Inicio.");
+    return;
+  }
 
   const uTit = usuariosContrato.find(u => u.id === titularId);
   const uRee = usuariosContrato.find(u => u.id === reemplazoId);
@@ -1215,48 +1278,65 @@ async function registrarPermisoOCambioSupervision(e) {
     urlFoto = await subirFotoHisopadoStorage(fotoEvidenciaBase64, "SUPERVISION_EVIDENCIAS", uTit.nombre_completo);
   }
 
-  await supabase.from("asistencia_novedades").insert([{
-    contrato_id: contratoId,
-    fecha_novedad: fecha,
-    tipo_novedad: tipo,
-    usuario_titular_id: titularId,
-    usuario_reemplazo_id: reemplazoId,
-    descripcion: desc,
-    foto_documento_url: urlFoto,
-    registrado_por: sesion ? sesion.nombre : "SUPERVISOR"
-  }]);
-
-  await supabase.from("asistencia_turnos").upsert([{
-    contrato_id: contratoId,
-    usuario_id: titularId,
-    fecha,
-    codigo_turno: "PERM",
-    hora_entrada: "07:00",
-    hora_salida: "13:00",
-    horas_turno_base: 6,
-    estado_calendario: tipo === "PERMISO_MEDICO" ? "PERMISO_MEDICO" : "CALAMIDAD",
-    observacion: desc
-  }], { onConflict: "usuario_id,fecha" });
-
-  if (uRee) {
-    await supabase.from("asistencia_turnos").upsert([{
-      contrato_id: contratoId,
-      usuario_id: uRee.id,
-      fecha,
-      codigo_turno: "CUBRE",
-      hora_entrada: "07:00",
-      hora_salida: "19:00",
-      horas_turno_base: 6,
-      estado_calendario: "CUBRIENDO_TURNO",
-      reemplaza_a_usuario_id: titularId,
-      observacion: `Cubre a ${uTit ? uTit.nombre_completo : ""}: ${desc}`
-    }], { onConflict: "usuario_id,fecha" });
+  // Construir lista de días del rango (Fecha Inicio -> Fecha Fin)
+  const fechasRango = [];
+  const cursor = new Date(fechaInicio + "T00:00:00");
+  const limite = new Date(fechaFin + "T00:00:00");
+  while (cursor <= limite) {
+    fechasRango.push(cursor.toISOString().split("T")[0]);
+    cursor.setDate(cursor.getDate() + 1);
   }
+
+  const novedadesInsert = [];
+  const turnosUpsert = [];
+
+  fechasRango.forEach(fecha => {
+    novedadesInsert.push({
+      contrato_id: contratoId,
+      fecha_novedad: fecha,
+      tipo_novedad: tipo,
+      usuario_titular_id: titularId,
+      usuario_reemplazo_id: reemplazoId,
+      descripcion: desc,
+      foto_documento_url: urlFoto,
+      registrado_por: sesion ? sesion.nombre : "SUPERVISOR"
+    });
+
+    turnosUpsert.push({
+      contrato_id: contratoId,
+      usuario_id: titularId,
+      fecha,
+      codigo_turno: "PERM",
+      hora_entrada: "07:00",
+      hora_salida: "13:00",
+      horas_turno_base: 6,
+      estado_calendario: tipo === "PERMISO_MEDICO" ? "PERMISO_MEDICO" : "CALAMIDAD",
+      observacion: desc
+    });
+
+    if (uRee) {
+      turnosUpsert.push({
+        contrato_id: contratoId,
+        usuario_id: uRee.id,
+        fecha,
+        codigo_turno: "CUBRE",
+        hora_entrada: "07:00",
+        hora_salida: "19:00",
+        horas_turno_base: 6,
+        estado_calendario: "CUBRIENDO_TURNO",
+        reemplaza_a_usuario_id: titularId,
+        observacion: `Cubre a ${uTit ? uTit.nombre_completo : ""}: ${desc}`
+      });
+    }
+  });
+
+  await supabase.from("asistencia_novedades").insert(novedadesInsert);
+  await supabase.from("asistencia_turnos").upsert(turnosUpsert, { onConflict: "usuario_id,fecha" });
 
   fotoEvidenciaBase64 = "";
   document.getElementById("supNovFoto").value = "";
   document.getElementById("supNovDesc").value = "";
-  mostrarAviso("🔔 Notificación enviada a la Pestaña 6 de Nómina y Calendario actualizado.");
+  mostrarAviso(`🔔 Notificación enviada a Nómina y Calendario actualizado (${fechasRango.length} día(s)).`);
   await cargarPanelSupervision();
 }
 
@@ -1745,4 +1825,8 @@ async function cargarTrabajosExtras(contratoId, rango) {
     });
     tbody.appendChild(tr);
   });
+
+  
+
 }
+

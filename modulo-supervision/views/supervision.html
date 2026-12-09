@@ -530,7 +530,8 @@
                       <th>SEMÁFORO EN VIVO</th>
                       <th>HORA ENTRADA</th>
                       <th>HORA SALIDA</th>
-                      <th>FOTO TIMESTAMP</th>
+                      <th>FOTO IN</th>
+                      <th>FOTO OUT</th>
                     </tr>
                   </thead>
                   <tbody id="tbodySemaforoSupervision"></tbody>
@@ -586,6 +587,14 @@
                     📋 3. REPORTAR PERMISO MÉDICO, CALAMIDAD O CAMBIO DE TURNO (CON EVIDENCIA FOTOGRÁFICA)
                   </div>
                   <form id="formSupNovedad" class="row g-2">
+                    <div class="col-6">
+                      <label class="form-label small fw-bold text-primary m-0">Fecha Inicio *</label>
+                      <input type="date" class="form-control form-control-sm fw-bold border-primary" id="supNovFechaInicio" required>
+                    </div>
+                    <div class="col-6">
+                      <label class="form-label small fw-bold text-primary m-0">Fecha Fin (Opcional)</label>
+                      <input type="date" class="form-control form-control-sm fw-bold border-primary" id="supNovFechaFin">
+                    </div>
                     <div class="col-12">
                       <label class="form-label small fw-bold m-0">Tipo de Novedad *</label>
                       <select class="form-select form-select-sm fw-bold" id="supNovTipo" required>
@@ -945,5 +954,26 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module" src="../js/supervision.ctrl.js"></script>
+
+  <!-- MODAL VISOR DE FOTOS EN SUPERVISIÓN (SIN NUEVA PESTAÑA) -->
+<div class="modal fade" id="modalVisorFotoSupervision" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content shadow border-0" style="border-radius: 12px; overflow: hidden;">
+      <div class="modal-header bg-dark text-white py-2">
+        <h6 class="modal-title fw-bold" id="modalFotoSupTitulo">Evidencia Fotográfica</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body text-center p-3 bg-light">
+        <img id="imgModalFotoSup" src="" alt="Evidencia" class="img-fluid rounded border shadow-sm" style="max-height: 400px; width: auto; object-fit: contain;">
+        <div class="mt-2 text-muted small fw-semibold" id="modalFotoSupSubtitulo"></div>
+      </div>
+      <div class="modal-footer py-1 justify-content-between">
+        <a id="linkFotoSupOriginal" href="#" target="_blank" class="btn btn-sm btn-outline-secondary">Abrir Original ↗</a>
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>
