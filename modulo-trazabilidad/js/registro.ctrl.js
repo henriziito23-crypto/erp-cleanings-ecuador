@@ -173,23 +173,26 @@ async function inicializarContratosYCatalogo() {
 
   try {
     if (navigator.onLine) {
-      // Consulta directa de todos los contratos activos en Supabase (evita bloqueos si CONTROL no tiene fila en tabla puente)
-      const { data, error } = await supabase
-        .from("trazabilidad_contratos")
-        .select("id, codigo_contrato, nombre_cliente")
-        .eq("activo", true)
-        .order("nombre_cliente", { ascending: true });
+      // Envuelto en conTimeout: si Supabase tarda más de 4 segundos, salta al catch y usa la caché
+      const { data, error } = await conTimeout(
+        supabase
+          .from("trazabilidad_contratos")
+          .select("id, codigo_contrato, nombre_cliente")
+          .eq("activo", true)
+          .order("nombre_cliente", { ascending: true }),
+        4000
+      );
 
-      if (!error && data) {
+      if (!error && data && data.length > 0) {
         contratos = data;
         guardarCacheContratos(contratos);
       }
     }
   } catch (err) {
-    console.warn("Sin conexión a Supabase, usando caché local de contratos:", err.message);
+    console.warn("Red lenta o sin señal, usando caché local de contratos:", err.message);
   }
 
-  // Si no hubo internet, recuperamos la lista de contratos desde la memoria interna del teléfono
+  // Si no hubo internet o venció el timeout, recuperamos la lista desde la memoria del teléfono
   if (contratos.length === 0) {
     contratos = obtenerCacheContratos();
   }
