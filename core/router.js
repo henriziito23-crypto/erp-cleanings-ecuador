@@ -153,11 +153,12 @@ export async function obtenerMapaPisosAreasPorContrato(contratoIdOCodigo) {
   let contratoUUID = contratoIdOCodigo;
 
   if (!esUUID) {
-    const { data: cData } = await supabase
+    const { data: cData, error: errC } = await supabase
       .from("trazabilidad_contratos")
       .select("id")
       .eq("codigo_contrato", contratoIdOCodigo.toUpperCase())
       .maybeSingle();
+    if (errC) throw errC;
     if (!cData) return {};
     contratoUUID = cData.id;
   }
@@ -170,15 +171,17 @@ export async function obtenerMapaPisosAreasPorContrato(contratoIdOCodigo) {
     .order("piso", { ascending: true })
     .order("nombre_area", { ascending: true });
 
-  if (error || !areas) return {};
+  if (error) throw error;
+  if (!areas) return {};
 
   const mapaPisos = {};
   areas.forEach(item => {
     const p = (item.piso || "").trim();
+    const a = (item.nombre_area || "").trim();
     if (!mapaPisos[p]) mapaPisos[p] = [];
     mapaPisos[p].push({
       id: item.id,
-      area: item.nombre_area,
+      area: a,
       tipo: item.modelo_area,
       umbral: item.umbral_rlu,
       metaTerminales: item.meta_terminales_mes || 2

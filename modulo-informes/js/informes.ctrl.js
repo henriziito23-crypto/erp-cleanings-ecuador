@@ -272,6 +272,23 @@ async function alCambiarSupervisorGlobal() {
 
   await cargarDatosMensuales();
 }
+async function consultarTodoPaginado(construirQuery, tamanoLote = 1000) {
+  let acumulado = [];
+  let desde = 0;
+
+  while (true) {
+    const { data, error } = await construirQuery().range(desde, desde + tamanoLote - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    acumulado = acumulado.concat(data);
+    if (data.length < tamanoLote) break;
+    desde += tamanoLote;
+  }
+
+  return acumulado;
+}
+
 async function cargarDatosMensuales() {
   const contratosSel = obtenerContratosSeleccionados();
   const mesISO = document.getElementById("infSelMes").value;
@@ -283,25 +300,46 @@ async function cargarDatosMensuales() {
   const fInicio = `${mesISO}-01`;
   const fFin = `${mesISO}-${String(ultimoDia).padStart(2, "0")}`;
 
-  const [resAreas, resLimp, resAtp] = await Promise.all([
-    supabase.from("trazabilidad_areas").select("*").in("contrato_id", ids).eq("activo", true)
-      .order("piso", { ascending: true }).order("nombre_area", { ascending: true }),
-    supabase.from("trazabilidad_registros_limpieza").select("*").in("contrato_id", ids)
-      .gte("fecha_registro", fInicio).lte("fecha_registro", fFin)
-      .order("fecha_registro", { ascending: true }).order("hora_registro", { ascending: true }),
-    supabase.from("trazabilidad_registros_atp").select("*").in("contrato_id", ids)
-      .gte("fecha_registro", fInicio).lte("fecha_registro", fFin)
-      .order("fecha_registro", { ascending: false }).order("hora_registro", { ascending: false })
-  ]);
+  try {
+    const [areasData, limpData, atpData] = await Promise.all([
+      consultarTodoPaginado(() =>
+        supabase
+          .from("trazabilidad_areas")
+          .select("*")
+          .in("contrato_id", ids)
+          .eq("activo", true)
+          .order("piso", { ascending: true })
+          .order("nombre_area", { ascending: true })
+      ),
+      consultarTodoPaginado(() =>
+        supabase
+          .from("trazabilidad_registros_limpieza")
+          .select("*")
+          .in("contrato_id", ids)
+          .gte("fecha_registro", fInicio)
+          .lte("fecha_registro", fFin)
+          .order("fecha_registro", { ascending: true })
+          .order("hora_registro", { ascending: true })
+      ),
+      consultarTodoPaginado(() =>
+        supabase
+          .from("trazabilidad_registros_atp")
+          .select("*")
+          .in("contrato_id", ids)
+          .gte("fecha_registro", fInicio)
+          .lte("fecha_registro", fFin)
+          .order("fecha_registro", { ascending: false })
+          .order("hora_registro", { ascending: false })
+      )
+    ]);
 
-  if (resAreas.error || resLimp.error || resAtp.error) {
-    alert("Error consultando datos: " + (resAreas.error?.message || resLimp.error?.message || resAtp.error?.message));
+    areasContratoActual = areasData;
+    registrosMesActual = limpData;
+    registrosAtpMesActual = atpData;
+  } catch (err) {
+    alert("Error consultando datos: " + err.message);
     return;
   }
-
-  areasContratoActual = resAreas.data || [];
-  registrosMesActual = resLimp.data || [];
-  registrosAtpMesActual = resAtp.data || [];
 
   calcularYMostrarKPIs();
   poblarFiltrosVistaArea();

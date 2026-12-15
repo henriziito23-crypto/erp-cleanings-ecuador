@@ -180,6 +180,22 @@ function formatearFechaLatam(fechaISO) {
   const p = fechaISO.split("-");
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : fechaISO;
 }
+async function consultarTodoPaginado(construirQuery, tamanoLote = 1000) {
+  let acumulado = [];
+  let desde = 0;
+
+  while (true) {
+    const { data, error } = await construirQuery().range(desde, desde + tamanoLote - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+
+    acumulado = acumulado.concat(data);
+    if (data.length < tamanoLote) break;
+    desde += tamanoLote;
+  }
+
+  return acumulado;
+}
 
 async function generarReporte() {
   const codContrato = document.getElementById("filtroContrato").value || contratoFijo;
@@ -206,39 +222,38 @@ async function generarReporte() {
     });
     const terminalesProgramadas = cantAreas > 0 ? cantAreas * 2 : 40;
 
-    // 2. Consultar Limpiezas Operativas del Contrato
-    let queryLimp = supabase
-      .from("trazabilidad_registros_limpieza")
-      .select("*")
-      .eq("contrato_id", infoContrato.id);
+    // 2. Consultar TODAS las Limpiezas Operativas del Contrato (paginado sin límite de 1000)
+    const limpiezasRaw = await consultarTodoPaginado(() => {
+      let q = supabase
+        .from("trazabilidad_registros_limpieza")
+        .select("*")
+        .eq("contrato_id", infoContrato.id)
+        .order("fecha_registro", { ascending: false });
+      if (pisoFiltro && pisoFiltro !== "TODOS") q = q.eq("piso", pisoFiltro);
+      if (areaFiltro && areaFiltro !== "TODAS") q = q.eq("nombre_area", areaFiltro);
+      return q;
+    });
 
-    if (pisoFiltro && pisoFiltro !== "TODOS") queryLimp = queryLimp.eq("piso", pisoFiltro);
-    if (areaFiltro && areaFiltro !== "TODAS") queryLimp = queryLimp.eq("nombre_area", areaFiltro);
-
-    const { data: limpiezasRaw, error: errLimp } = await queryLimp;
-    if (errLimp) throw errLimp;
-
-    const limpiezas = (limpiezasRaw || []).filter(f => {
+    const limpiezas = limpiezasRaw.filter(f => {
       if (!mesFiltro) return true;
       const partes = (f.fecha_registro || "").split("-");
       return partes.length >= 2 && partes[1] === mesFiltro;
     });
 
-    // 3. Consultar Hisopados ATP del Contrato
-    let queryATP = supabase
-      .from("trazabilidad_registros_atp")
-      .select("*")
-      .eq("contrato_id", infoContrato.id)
-      .order("fecha_registro", { ascending: false })
-      .order("hora_registro", { ascending: false });
+    // 3. Consultar TODOS los Hisopados ATP del Contrato (paginado sin límite de 1000)
+    const atpRaw = await consultarTodoPaginado(() => {
+      let q = supabase
+        .from("trazabilidad_registros_atp")
+        .select("*")
+        .eq("contrato_id", infoContrato.id)
+        .order("fecha_registro", { ascending: false })
+        .order("hora_registro", { ascending: false });
+      if (pisoFiltro && pisoFiltro !== "TODOS") q = q.eq("piso", pisoFiltro);
+      if (areaFiltro && areaFiltro !== "TODAS") q = q.eq("nombre_area", areaFiltro);
+      return q;
+    });
 
-    if (pisoFiltro && pisoFiltro !== "TODOS") queryATP = queryATP.eq("piso", pisoFiltro);
-    if (areaFiltro && areaFiltro !== "TODAS") queryATP = queryATP.eq("nombre_area", areaFiltro);
-
-    const { data: atpRaw, error: errATP } = await queryATP;
-    if (errATP) throw errATP;
-
-    const hisopados = (atpRaw || []).filter(h => {
+    const hisopados = atpRaw.filter(h => {
       if (!mesFiltro) return true;
       const partes = (h.fecha_registro || "").split("-");
       return partes.length >= 2 && partes[1] === mesFiltro;
