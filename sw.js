@@ -2,7 +2,7 @@
 // ARCHIVO: sw.js (En la raíz del proyecto)
 // Service Worker exclusivo para que el Módulo de Registro cargue sin señal
 // =====================================================================
-const CACHE_NAME = 'cleanings-registro-offline-v1';
+const CACHE_NAME = 'cleanings-registro-offline-v2';
 
 // Solo guardamos en caché lo estrictamente necesario para registro.html y el paso por index
 const ASSETS_REGISTRO = [
@@ -42,21 +42,34 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// 3. Estrategia Network-First: Siempre usa internet normal; SOLO si no hay señal, entrega registro desde caché
+const CACHE_NAME = 'cleanings-registro-offline-v2';
+
+// ... (deja ASSETS_REGISTRO, install y activate igual) ...
+
+// 3. Estrategia Network-First con Timeout de 3s (evita cuelgues por señal débil)
 self.addEventListener('fetch', (event) => {
-  // No tocar peticiones a la base de datos de Supabase (eso ya lo maneja tu offlineSync.js)
   if (event.request.url.includes('supabase.co') || event.request.method !== 'GET') {
     return;
   }
 
-  event.respondWith(
+  const fetchConTimeout = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('SW Timeout')), 3000);
     fetch(event.request)
-      .then((networkResponse) => {
-        return networkResponse;
+      .then((res) => {
+        clearTimeout(timer);
+        resolve(res);
       })
-      .catch(() => {
-        // Si no hay internet, busca el archivo en la caché local (ignorando ?contrato=... del QR)
-        return caches.match(event.request, { ignoreSearch: true });
-      })
+      .catch((err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+
+  event.respondWith(
+    fetchConTimeout.catch(async () => {
+      const cached = await caches.match(event.request, { ignoreSearch: true });
+      if (cached) return cached;
+      return fetch(event.request);
+    })
   );
 });

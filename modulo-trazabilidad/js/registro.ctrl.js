@@ -1,10 +1,3 @@
-// =====================================================================
-// ARCHIVO: modulo-trazabilidad/js/registro.ctrl.js
-// Controlador del Formulario de Registro Diario de Limpieza (CL-OP-0030)
-// Incluye: CRÍTICA (15 RLU), SEMICRÍTICA (45 RLU), NO CRÍTICA (45 RLU), BAÑOS (45 RLU)
-// Seguridad: Auxiliares/Supervisores SOLO por QR fijo; CONTROL libre para pruebas.
-// Blindaje Offline-First: Caché de Catálogos + Cola de Sincronización Local
-// =====================================================================
 import { supabase } from "../../core/supabaseClient.js";
 import {
   obtenerParametrosURL,
@@ -156,6 +149,22 @@ function bloquearAccesoSinQR() {
   `;
 }
 
+function conTimeout(promesa, ms = 4000) {
+  return Promise.race([
+    promesa,
+    new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout de red")), ms))
+  ]);
+}
+
+function normalizarTextoQR(txt) {
+  return (txt || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toUpperCase();
+}
+
 async function inicializarContratosYCatalogo() {
   const selContrato = document.getElementById("selContrato");
   selContrato.innerHTML = '<option value="">Cargando contratos...</option>';
@@ -215,19 +224,27 @@ async function alCambiarContrato() {
     ? `Estándar CL-OP-0030 | ${infoContrato.nombre_cliente}`
     : "Estándar CL-OP-0030";
 
+  const cacheLocal = obtenerCacheCatalogoAreas(codContrato);
   catalogoGlobal = {};
+
   if (navigator.onLine) {
     try {
-      catalogoGlobal = await obtenerMapaPisosAreasPorContrato(codContrato);
-      guardarCacheCatalogoAreas(codContrato, catalogoGlobal);
+      const mapaRemoto = await conTimeout(obtenerMapaPisosAreasPorContrato(codContrato), 4000);
+      if (mapaRemoto && Object.keys(mapaRemoto).length > 0) {
+        catalogoGlobal = mapaRemoto;
+        guardarCacheCatalogoAreas(codContrato, catalogoGlobal);
+      } else {
+        catalogoGlobal = cacheLocal;
+      }
     } catch (e) {
-      catalogoGlobal = obtenerCacheCatalogoAreas(codContrato);
+      console.warn("Red lenta o sin señal, usando caché local de áreas:", e.message);
+      catalogoGlobal = cacheLocal;
     }
   } else {
-    catalogoGlobal = obtenerCacheCatalogoAreas(codContrato);
+    catalogoGlobal = cacheLocal;
   }
 
-  // Si el teléfono nunca había descargado el catálogo de este contrato y está en modo offline frente a una puerta QR
+  // Respaldo de emergencia si no hay caché ni señal frente a un QR
   if (Object.keys(catalogoGlobal).length === 0 && pisoActivoFijo && areaActivaFija) {
     catalogoGlobal[pisoActivoFijo] = [
       { id: null, area: areaActivaFija, tipo: "SEMICRITICA", umbral: 45 }
@@ -245,13 +262,31 @@ async function alCambiarContrato() {
     selPiso.appendChild(opt);
   });
 
-  // Si viene con piso fijo por QR (o precargado), lo selecciona; si es CONTROL en modo prueba, autoselecciona el primer piso para agilizar
-  if (pisoActivoFijo && catalogoGlobal[pisoActivoFijo]) {
-    selPiso.value = pisoActivoFijo;
+  const pisoNormQR = normalizarTextoQR(pisoActivoFijo);
+  const pisoEncontrado = listaPisos.find(p => normalizarTextoQR(p) === pisoNormQR);
+
+  if (pisoActivoFijo && pisoEncontrado) {
+    selPiso.value = pisoEncontrado;
     alCambiarPiso();
+
     if (areaActivaFija) {
       const selArea = document.getElementById("selArea");
-      selArea.value = areaActivaFija;
+      const areaNormQR = normalizarTextoQR(areaActivaFija);
+      const opcionMatch = Array.from(selArea.options).find(
+        o => o.value && normalizarTextoQR(o.value) === areaNormQR
+      );
+
+      if (opcionMatch) {
+        selArea.value = opcionMatch.value;
+      } else {
+        const optFallback = document.createElement("option");
+        optFallback.value = areaActivaFija;
+        optFallback.textContent = areaActivaFija;
+        optFallback.dataset.tipo = "SEMICRITICA";
+        optFallback.dataset.areaId = "";
+        selArea.appendChild(optFallback);
+        selArea.value = areaActivaFija;
+      }
       alCambiarArea();
     }
   } else if (rolActual === "CONTROL" && listaPisos.length > 0) {
