@@ -1,7 +1,3 @@
-// =====================================================================
-// ARCHIVO: sw.js (En la raíz del proyecto)
-// Service Worker exclusivo para que el Módulo de Registro cargue sin señal
-// =====================================================================
 const CACHE_NAME = 'cleanings-registro-offline-v2';
 
 // Solo guardamos en caché lo estrictamente necesario para registro.html y el paso por index
@@ -42,9 +38,6 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-const CACHE_NAME = 'cleanings-registro-offline-v2';
-
-// ... (deja ASSETS_REGISTRO, install y activate igual) ...
 
 // 3. Estrategia Network-First con Timeout de 3s (evita cuelgues por señal débil)
 self.addEventListener('fetch', (event) => {
